@@ -39,7 +39,7 @@ A `Finding` has these fields:
    docstring that cites its issue.
 2. Register it under a type name in `RULE_TYPES` in
    `src/monitor/rules/registry.py`.
-3. Write its runbook in `docs/runbooks/`: what fired, why it matters, what to
+3. Write its runbook in `docs/how-to/runbooks/`: what fired, why it matters, what to
    check and what to do.
 4. List it in `rules.yaml`:
 

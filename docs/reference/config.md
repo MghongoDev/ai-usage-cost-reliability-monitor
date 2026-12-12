@@ -16,7 +16,7 @@ The monitor reads its settings from the environment, in
 | SLACK_WEBHOOK_URL | (empty) | Slack incoming webhook for alert notices. Empty means notices go to the console. |
 | RULES_FILE | `rules.yaml` | The rules the `rules` command evaluates. |
 | DASHBOARD_URL | `http://localhost:3000/d/overview` | Dashboard link in every alert notice. |
-| RUNBOOK_BASE_URL | the repository's `docs/runbooks/` on GitHub | Prefix for each rule's runbook link. |
+| RUNBOOK_BASE_URL | the repository's `docs/how-to/runbooks/` on GitHub | Prefix for each rule's runbook link. |
 | HEALTHCHECKS_PING_URL | (empty) | Dead-man's switch ping URL. Defined but not yet wired to a sink. |
 | SEED | 42 | Simulator seed, so generated data is reproducible. |
 

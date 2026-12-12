@@ -6,7 +6,7 @@ Rule: `governance.key_naming` in `rules.yaml`. Severity: warning.
 
 A key in the latest inventory snapshot has a name that does not match the
 naming pattern (by default `^[a-z0-9_-]+$`: lowercase letters, digits,
-hyphens and underscores), or has no name. The alert names the provider,
+`-` and `_`), or has no name. The alert names the provider,
 workspace or project, and key.
 
 ## Why it matters

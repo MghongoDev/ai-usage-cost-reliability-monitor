@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # appended to runbook_base_url.
     dashboard_url: str = "http://localhost:3000/d/overview"
     runbook_base_url: str = (
-        "https://github.com/MghongoDev/ai-usage-cost-reliability-monitor/blob/main/docs/runbooks/"
+        "https://github.com/MghongoDev/ai-usage-cost-reliability-monitor/blob/main/docs/how-to/runbooks/"
     )
 
     # Dead-man's switch. Pinged at the end of every healthy cycle.

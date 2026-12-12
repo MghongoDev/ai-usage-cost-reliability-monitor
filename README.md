@@ -38,7 +38,7 @@ for a working example.
 | Key and scope inventory | Admin API key and workspace listings |
 | Availability and latency | Canary probes against each provider |
 | Per-key cost estimate | Usage x the price table, reconciled against cost reports |
-| Alerts on spend, usage, or reliability | Rule set evaluated on a rolling window |
+| Alerts on spend, usage, or reliability | Rules listed in `rules.yaml`, evaluated each cycle |
 
 ## Architecture
 
@@ -46,7 +46,10 @@ for a working example.
   and the HTTP control plane.
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `migrations/` — Alembic migrations for the database schema.
+- `rules.yaml` — the rules the `rules` command evaluates, each with its
+  lifecycle settings and runbook ([ADR-0003](docs/adr/0003-alert-lifecycle.md)).
 - `docs/` — this documentation set (tutorials, how-to guides, reference, explanation).
+  Alert runbooks are how-to guides, in `docs/how-to/runbooks/`.
 - `GLOSSARY.md` — domain vocabulary.
 
 The GitHub Actions scheduler runs `collect`, `probe`, and `rules` on a cron. A

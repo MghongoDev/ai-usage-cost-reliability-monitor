@@ -89,4 +89,4 @@ def test_the_repository_rules_file_loads() -> None:
     rules = load_rules(Path("rules.yaml"), known_types=set(RULE_TYPES))
     assert [r.id for r in rules] == ["governance.key_naming"]
     for rule in rules:
-        assert (Path("docs/runbooks") / rule.runbook).is_file()
+        assert (Path("docs/how-to/runbooks") / rule.runbook).is_file()
