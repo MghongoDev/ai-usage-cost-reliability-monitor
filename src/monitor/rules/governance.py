@@ -1,9 +1,9 @@
-"""Governance rule: API key names must follow the naming convention (issue #39).
+"""Governance rule: API key names must follow the naming convention (issue #39, ADR-0003).
 
 Reads each provider's latest key inventory snapshot and returns one finding
 per key whose name does not match the configured pattern. Using only the
 latest snapshot means a renamed or deleted key stops matching, so its alert
-can resolve. The owner check belongs to #41.
+can resolve. The owner rule belongs to #41.
 """
 
 from __future__ import annotations

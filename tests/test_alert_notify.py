@@ -1,4 +1,4 @@
-"""Alert notices carry everything an operator needs, on every sink (issue #39).
+"""Alert notices carry everything an operator needs, on every sink (issue #39, ADR-0003).
 
 The spec asks for: what happened, where (provider, scope, key), how much,
 since when, a dashboard link and a runbook link.
@@ -12,15 +12,15 @@ from pathlib import Path
 import httpx
 import pytest
 
-from monitor.rules.notify import ConsoleSink, Notification, SlackSink, make_sink, render_text
+from monitor.rules.notify import ConsoleSink, Notice, SlackSink, make_sink, render_text
 
 FIXTURES = Path(__file__).parent / "fixtures" / "slack"
 DASHBOARD = "http://localhost:3000/d/overview"
 RUNBOOKS = "https://example.com/runbooks/"
 
 
-def _notification(kind: str = "fire") -> Notification:
-    return Notification(
+def _notification(kind: str = "fire") -> Notice:
+    return Notice(
         kind=kind,
         rule_id="governance.key_naming",
         severity="warning",
@@ -65,7 +65,7 @@ def test_reminder_and_resolve_notices_say_which_they_are() -> None:
 
 def test_missing_where_parts_are_left_out_not_printed_as_none() -> None:
     n = _notification()
-    n = Notification(**{**n.__dict__, "scope_id": None})
+    n = Notice(**{**n.__dict__, "scope_id": None})
     text = render_text(n, dashboard_url=DASHBOARD, runbook_base_url=RUNBOOKS)
     assert "None" not in text
     assert "provider anthropic, key apikey_01" in text

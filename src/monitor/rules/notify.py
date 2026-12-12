@@ -14,16 +14,22 @@ from typing import Any, Protocol
 
 import httpx
 
+from monitor.rules.lifecycle import NoticeKind
+
 logger = logging.getLogger(__name__)
 
-_HEADINGS = {"fire": "FIRING", "reminder": "STILL FIRING", "resolve": "RESOLVED"}
+_HEADINGS: dict[NoticeKind, str] = {
+    "fire": "FIRING",
+    "reminder": "STILL FIRING",
+    "resolve": "RESOLVED",
+}
 
 
 @dataclass(frozen=True)
-class Notification:
+class Notice:
     """One notice about one alert."""
 
-    kind: str
+    kind: NoticeKind
     rule_id: str
     severity: str
     summary: str
@@ -38,14 +44,14 @@ class Notification:
 
 
 class Sink(Protocol):
-    def send(self, notification: Notification) -> None: ...
+    def send(self, notice: Notice) -> None: ...
 
 
 def _stamp(value: datetime) -> str:
     return value.strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _parts(n: Notification, dashboard_url: str, runbook_base_url: str) -> dict[str, str]:
+def _parts(n: Notice, dashboard_url: str, runbook_base_url: str) -> dict[str, str]:
     where = ", ".join(
         f"{label} {value}"
         for label, value in (("provider", n.provider), ("scope", n.scope_id), ("key", n.api_key_id))
@@ -66,7 +72,7 @@ def _parts(n: Notification, dashboard_url: str, runbook_base_url: str) -> dict[s
     }
 
 
-def render_text(n: Notification, *, dashboard_url: str, runbook_base_url: str) -> str:
+def render_text(n: Notice, *, dashboard_url: str, runbook_base_url: str) -> str:
     """Render a notice as plain text for the console."""
     parts = _parts(n, dashboard_url, runbook_base_url)
     lines = [parts.pop("heading")]
@@ -74,7 +80,7 @@ def render_text(n: Notification, *, dashboard_url: str, runbook_base_url: str) -
     return "\n".join(lines)
 
 
-def slack_payload(n: Notification, *, dashboard_url: str, runbook_base_url: str) -> dict[str, Any]:
+def slack_payload(n: Notice, *, dashboard_url: str, runbook_base_url: str) -> dict[str, Any]:
     """Build the incoming-webhook payload for a notice."""
     p = _parts(n, dashboard_url, runbook_base_url)
     body = (
@@ -99,9 +105,9 @@ class ConsoleSink:
         self._dashboard_url = dashboard_url
         self._runbook_base_url = runbook_base_url
 
-    def send(self, notification: Notification) -> None:
+    def send(self, notice: Notice) -> None:
         text = render_text(
-            notification,
+            notice,
             dashboard_url=self._dashboard_url,
             runbook_base_url=self._runbook_base_url,
         )
@@ -128,21 +134,21 @@ class SlackSink:
         self._runbook_base_url = runbook_base_url
         self._client = client or httpx.Client(timeout=10)
 
-    def send(self, notification: Notification) -> None:
+    def send(self, notice: Notice) -> None:
         payload = slack_payload(
-            notification,
+            notice,
             dashboard_url=self._dashboard_url,
             runbook_base_url=self._runbook_base_url,
         )
         try:
             response = self._client.post(self._webhook_url, json=payload)
         except httpx.HTTPError as exc:
-            logger.warning("Slack alert for %s not delivered: %s", notification.rule_id, exc)
+            logger.warning("Slack alert for %s not delivered: %s", notice.rule_id, exc)
             return
         if response.status_code >= 400:
             logger.warning(
                 "Slack alert for %s rejected: %s %s",
-                notification.rule_id,
+                notice.rule_id,
                 response.status_code,
                 response.text[:200],
             )

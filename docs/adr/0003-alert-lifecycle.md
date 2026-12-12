@@ -26,8 +26,9 @@ database write.
    rule and the field. Only listed rules run.
 2. **A rule returns findings, not alert rows.** A finding is one subject whose
    condition holds now. Its fingerprint is the rule id plus the subject. Every
-   open alert of the same rule with no finding in this evaluation counts as a
-   false evaluation. Alerts resolve because the condition cleared.
+   pending or firing alert of the same rule with no finding in this
+   evaluation counts as a false evaluation. Alerts resolve because the
+   condition cleared.
 3. **The lifecycle is one pure function**, `step(state, condition, now,
    policy)`, which returns the new state and at most one notice:
    - `pending` until the condition holds for `for_evaluations` evaluations in
@@ -38,12 +39,16 @@ database write.
    - a pending alert whose condition clears never notifies.
 4. **The cooldown is the minimum time between the last notice and a new fire
    notice for the same fingerprint.** An alert that resolves and fires again
-   within the cooldown fires without a notice; the next reminder reports it.
+   within the cooldown fires at once but sends its fire notice on the first
+   evaluation after the cooldown ends. If it clears before then, it resolves
+   without a notice, since the operator never heard it came back.
    Counts are in evaluations; the cooldown and the reminder interval are
    durations.
 5. **The command sends notices after the transaction commits.** Each rule
-   runs in its own savepoint, so one failing rule does not stop the others;
-   the command then exits 1.
+   runs in its own savepoint, so one failing rule does not stop the others.
+   The command then exits 1, so the scheduled cycle reports the failure. The
+   old `--window-hours` option is gone: each rule decides what history it
+   reads.
 6. **One row per fingerprint.** A resolved alert that fires again reuses its
    row: `first_fired_at` moves to the new episode and `fire_count` goes up.
 
@@ -53,9 +58,6 @@ database write.
 - A crash between the commit and the send loses that one notice. We accept
   at-most-once delivery: a reminder follows a lost notice, while a resent
   notice is spam, which the spec rules out.
-- If the cooldown withholds a fire notice and the rule has no reminder
-  interval, nobody learns the alert is firing again. Rules that can flap
-  should set a reminder interval.
 - Each new episode of an alert overwrites the last. Alert history, if
   needed, belongs in a separate table.
 - `first_fired_at` holds the first true evaluation of the episode, set while

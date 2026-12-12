@@ -4,7 +4,7 @@
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/runbooks/.
 #
-# Tickets #40 (usage anomaly), #41 (inventory), #42 (self-checks),
+# Tickets #40 (usage anomaly), #41 (inventory), #42 (stale collectors, probe cap),
 # #44 (budget projection) and #45 (SLO burn) add their rules here.
 
 rules:

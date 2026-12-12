@@ -1,4 +1,4 @@
-"""The `rules` command runs the alert lifecycle end to end (issue #39).
+"""The `rules` command runs the alert lifecycle end to end (issue #39, ADR-0003).
 
 The governance naming rule is the proof: a badly named key in the inventory
 fires an alert after `for_evaluations` cycles, a new process sends nothing
@@ -176,3 +176,19 @@ def test_a_failing_rule_does_not_stop_the_others(
     assert result.exit_code == 1
     assert "broken.rule failed: boom" in result.output
     assert "[alert] FIRING" in result.output
+
+
+def test_evaluating_a_firing_alert_again_updates_its_row(db, rules_file: Path) -> None:
+    # Regression: the second evaluation of an alert used to raise KeyError.
+    _snapshot(db, date.today(), "Prod Key!")
+    for _ in range(4):
+        _rules(rules_file)
+
+    with db.connect() as conn:
+        row = conn.execute(
+            text("SELECT state, true_streak, fire_count, last_evaluated_at FROM alert_event")
+        ).one()
+    assert row.state == "firing"
+    assert row.true_streak == 4
+    assert row.fire_count == 1
+    assert row.last_evaluated_at is not None

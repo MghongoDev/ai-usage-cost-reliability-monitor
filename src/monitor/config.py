@@ -1,4 +1,8 @@
-"""Configuration, loaded from the environment and .env."""
+"""Configuration, loaded from the environment and .env.
+
+The alerting settings (rules file, dashboard and runbook links) come from
+issue #39 and ADR-0003.
+"""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 

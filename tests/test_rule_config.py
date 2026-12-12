@@ -1,4 +1,4 @@
-"""Rules load from a YAML file, and a malformed file fails loudly (issue #39)."""
+"""Rules load from a YAML file, and a malformed file fails loudly (issue #39, ADR-0003)."""
 
 from datetime import timedelta
 from pathlib import Path

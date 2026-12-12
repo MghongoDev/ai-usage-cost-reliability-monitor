@@ -2,7 +2,7 @@
 
 A rule returns the findings whose condition holds now. The engine treats each
 finding's fingerprint (rule id plus subject) as a true evaluation, and every
-open alert of the same rule that has no finding as a false one, so alerts
+pending or firing alert of the same rule that has no finding as a false one, so alerts
 resolve because their condition cleared, not after a fixed count.
 
 State is read from and written to `alert_event` in the caller's transaction.
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import Connection, text
 
 from monitor.rules.lifecycle import STATE_FIRING, STATE_PENDING, AlertState, step
-from monitor.rules.notify import Notification
+from monitor.rules.notify import Notice
 
 if TYPE_CHECKING:
     from monitor.rules.config import RuleSpec
@@ -44,7 +44,7 @@ def fingerprint(rule_id: str, subject: str) -> str:
 
 def evaluate_rule(
     conn: Connection, rule: RuleSpec, findings: list[Finding], now: datetime
-) -> list[Notification]:
+) -> list[Notice]:
     """Advance every alert of `rule` by one evaluation; return the notices due."""
     current = {fingerprint(rule.id, f.subject): f for f in findings}
     stored = {
@@ -69,7 +69,7 @@ def evaluate_rule(
         ).mappings()
     }
 
-    notices: list[Notification] = []
+    notices: list[Notice] = []
     for fp in sorted(current.keys() | stored.keys()):
         row = stored.get(fp)
         finding = current.get(fp) or _finding_from_row(row)
@@ -81,7 +81,7 @@ def evaluate_rule(
         _store(conn, rule, fp, finding, new, now)
         if notice is not None:
             notices.append(
-                Notification(
+                Notice(
                     kind=notice,
                     rule_id=rule.id,
                     severity=rule.severity,

@@ -3,7 +3,7 @@
 Commands:
 - collect    Fetch usage / inventory / costs from a provider into the data store.
 - probe      Send canary probes to a provider and store the results.
-- rules      Evaluate the rules in rules.yaml and send alert notices (#39).
+- rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
 
@@ -34,7 +34,7 @@ from monitor.db.upsert import (
 from monitor.probes import runner as probe_runner
 from monitor.rules.config import load_rules
 from monitor.rules.engine import evaluate_rule
-from monitor.rules.notify import Notification, make_sink
+from monitor.rules.notify import Notice, make_sink
 from monitor.rules.registry import RULE_TYPES
 
 app = typer.Typer(help="Monitor CLI: collect usage, run probes, evaluate rules.")
@@ -149,7 +149,7 @@ def rules(
     """
     specs = load_rules(rules_file or Path(config.settings.rules_file), known_types=RULE_TYPES)
     now = _utcnow()
-    notices: list[Notification] = []
+    notices: list[Notice] = []
     failed: list[str] = []
     with _database_engine().begin() as conn:
         for spec in specs:

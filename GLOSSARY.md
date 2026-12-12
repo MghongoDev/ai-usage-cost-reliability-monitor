@@ -110,6 +110,16 @@ result or a hit.
 A message sent to a sink about one alert: a fire notice, a reminder, or a
 resolve notice. Do not call it a notification event or a page.
 
+**Episode**
+One run of an alert from the first evaluation its condition holds to its
+resolve. A resolved alert that fires again starts a new episode. Do not call
+it an incident; that word belongs to the simulator's injected scenarios.
+
+**Policy**
+A rule's lifecycle settings in `rules.yaml`: `for_evaluations`,
+`resolve_after`, `cooldown` and `reminder_interval`. Do not call it the rule
+config or thresholds.
+
 **Cooldown**
 The minimum time between the last notice for a fingerprint and a new fire
 notice for it, so a flapping condition does not notify twice. Do not call it

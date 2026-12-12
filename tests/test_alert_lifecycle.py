@@ -101,17 +101,31 @@ def test_refiring_after_the_cooldown_sends_a_fire_notice() -> None:
     assert notices == [(0, "fire"), (1, "resolve"), (4, "fire")]
 
 
-def test_a_silent_refire_is_reminded_after_the_reminder_interval() -> None:
+def test_a_refire_held_by_the_cooldown_is_announced_when_the_cooldown_ends() -> None:
+    # Resolve notice at cycle 1 (12:15); the alert fires again at cycle 2,
+    # inside the 1h cooldown; the fire notice goes out at cycle 5 (13:15).
+    policy = Policy(for_evaluations=1, resolve_after=1, cooldown=timedelta(hours=1))
+    _, notices = _run([True, False, True, True, True, True, True], policy=policy)
+    assert notices == [(0, "fire"), (1, "resolve"), (5, "fire")]
+
+
+def test_reminders_count_from_the_delayed_fire_notice() -> None:
     policy = Policy(
         for_evaluations=1,
         resolve_after=1,
         cooldown=timedelta(hours=1),
         reminder_interval=timedelta(hours=1),
     )
-    # Resolve notice at cycle 1 (12:15); silent refire at cycle 2; reminder
-    # one hour after the last notice, at cycle 5 (13:15).
-    _, notices = _run([True, False, True, True, True, True], policy=policy)
-    assert notices == [(0, "fire"), (1, "resolve"), (5, "reminder")]
+    _, notices = _run([True, False] + [True] * 8, policy=policy)
+    assert notices == [(0, "fire"), (1, "resolve"), (5, "fire"), (9, "reminder")]
+
+
+def test_an_unannounced_refire_that_clears_sends_no_resolve_notice() -> None:
+    # The operator was never told the alert came back, so no second RESOLVED.
+    policy = Policy(for_evaluations=1, resolve_after=1, cooldown=timedelta(hours=1))
+    state, notices = _run([True, False, True, False], policy=policy)
+    assert notices == [(0, "fire"), (1, "resolve")]
+    assert state is not None and state.state == "resolved"
 
 
 def test_a_resolved_alert_that_comes_back_starts_a_new_episode() -> None:
