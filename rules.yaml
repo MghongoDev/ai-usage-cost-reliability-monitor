@@ -1,0 +1,21 @@
+# Rules the `monitor rules` command evaluates (issue #39, ADR-0003).
+#
+# Counts (for_evaluations, resolve_after) are evaluations; the deployed
+# cycle evaluates every 15 minutes. cooldown and reminder_interval are
+# durations: 30m, 4h, 7d. Each rule's runbook lives in docs/runbooks/.
+#
+# Tickets #40 (usage anomaly), #41 (inventory), #42 (self-checks),
+# #44 (budget projection) and #45 (SLO burn) add their rules here.
+
+rules:
+  - id: governance.key_naming
+    type: governance_naming
+    severity: warning
+    summary: API key name breaks the naming convention
+    params:
+      pattern: "^[a-z0-9_-]+$"
+    for_evaluations: 2
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: governance-key-naming.md

@@ -140,61 +140,6 @@ def absence_rule(
     return alerts
 
 
-def governance_rule(
-    conn: Connection,
-    provider: str,
-    naming_convention: str = r"^[a-z0-9_-]+$",
-) -> list[dict[str, Any]]:
-    """Check key names for governance violations.
-
-    Returns a list of alert row dicts for keys that violate naming conventions.
-    """
-    now = _now()
-    cutoff = now - timedelta(days=NAMING_CHECK_DAYS)
-
-    alerts = []
-
-    # Fetch inventory for the last interval_days
-    rows = conn.execute(
-        text(
-            """
-            SELECT api_key_id, name, status, owner, scope_id
-            FROM key_inventory
-            WHERE provider = :provider
-              AND snapshot_date >= :cutoff
-            """
-        ),
-        {"provider": provider, "cutoff": cutoff.isoformat()},
-    ).fetchall()
-
-    for row in rows:
-        key_id = row.api_key_id
-        name = row.name
-
-        # Check for naming convention violations
-        # (simple check: no uppercase letters, no special chars)
-        if name and not all(c.islower() or c.isdigit() or c in "-_" for c in name):
-            alerts.append(
-                {
-                    "fingerprint": f"governance.name.{provider}.{key_id}",
-                    "rule_id": "governance",
-                    "subject": key_id,
-                    "severity": "warning",
-                    "state": "pending",
-                    "first_fired_at": _lstamp(now),
-                    "last_notified_at": None,
-                    "resolved_at": None,
-                    "fire_count": 1,
-                    "message": (
-                        f"Key {key_id} has name '{name}' that violates "
-                        f"naming convention (expected lowercase with hyphens/underscores)"
-                    ),
-                }
-            )
-
-    return alerts
-
-
 def slo_burn_rule(
     conn: Connection,
     provider: str,

@@ -52,16 +52,11 @@ from monitor.rules import (
     STATE_RESOLVED,
     absence_rule,
     detect_usage_anomalies,
-    governance_rule,
+    governance_naming,
     new_entity_rule,
     slo_burn_rule,
 )
-from monitor.rules.alert import (
-    evaluate_budget_projection_rule,
-    get_firing_alerts,
-    should_fire_alert,
-    upsert_alert_event,
-)
+from monitor.rules.alert import evaluate_budget_projection_rule
 from monitor.simulator import (
     anthropic as simulator_anthropic,
 )
@@ -109,13 +104,10 @@ __all__ = [
     "record_sloe_metrics",
     "detect_usage_anomalies",
     "absence_rule",
-    "governance_rule",
+    "governance_naming",
     "new_entity_rule",
     "slo_burn_rule",
     "evaluate_budget_projection_rule",
-    "get_firing_alerts",
-    "should_fire_alert",
-    "upsert_alert_event",
     "STATE_PENDING",
     "STATE_FIRING",
     "STATE_RESOLVED",

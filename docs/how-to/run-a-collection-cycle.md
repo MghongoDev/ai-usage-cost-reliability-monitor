@@ -51,18 +51,18 @@ and status code in `probe_result`. A probe failure is stored, not raised.
 ### rules
 
 ```bash
-uv run monitor rules --window-hours 1
+uv run monitor rules
 ```
 
-Evaluates the rule set over the trailing hour and persists alert events.
-Normal rules stay silent; rules that fire persist alert events and print a
-summary.
+Evaluates the rules listed in `rules.yaml` and stores each alert's state in
+`alert_event`. It prints a notice when an alert fires, sends a reminder or
+resolves, and stays silent otherwise. See ADR-0003.
 
 ## What changes in the database
 
 - `usage_fact` gains new buckets.
 - `probe_result` gains a new row.
-- `alert_event` gains rows when a rule fires.
+- `alert_event` gains or updates a row for each alert a rule raises.
 
 ## Read it back
 

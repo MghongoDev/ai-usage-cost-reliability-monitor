@@ -13,7 +13,10 @@ The monitor reads its settings from the environment, in
 | OPENAI_BASE_URL | `http://localhost:8001/openai` | Base URL for the OpenAI provider or simulator. |
 | ANTHROPIC_ADMIN_KEY | (empty) | Admin key for Anthropic. The simulator ignores it; a real run sets it. |
 | OPENAI_ADMIN_KEY | (empty) | Admin key for OpenAI. |
-| SLACK_WEBHOOK_URL | (empty) | Where alerts are posted. Defined but not yet wired to a sink. |
+| SLACK_WEBHOOK_URL | (empty) | Slack incoming webhook for alert notices. Empty means notices go to the console. |
+| RULES_FILE | `rules.yaml` | The rules the `rules` command evaluates. |
+| DASHBOARD_URL | `http://localhost:3000/d/overview` | Dashboard link in every alert notice. |
+| RUNBOOK_BASE_URL | the repository's `docs/runbooks/` on GitHub | Prefix for each rule's runbook link. |
 | HEALTHCHECKS_PING_URL | (empty) | Dead-man's switch ping URL. Defined but not yet wired to a sink. |
 | SEED | 42 | Simulator seed, so generated data is reproducible. |
 
@@ -33,9 +36,10 @@ The monitor reads its settings from the environment, in
   `HEALTHCHECKS_IO_URL` (`/ok` on success, `/fail` on failure). The
   `HEALTHCHECKS_PING_URL` config setting is defined but not consumed by
   monitor code yet.
-- The slack webhook (`SLACK_WEBHOOK_URL`) and healthchecks (`HEALTHCHECKS_PING_URL`)
-  fields are configured but currently unread by monitor code; they are wiring
-  points for a future sink.
+- The rules command reads `RULES_FILE`, and sends each notice to Slack when
+  `SLACK_WEBHOOK_URL` is set, otherwise to the console. Every notice carries
+  `DASHBOARD_URL` and the rule's runbook under `RUNBOOK_BASE_URL`.
+- `HEALTHCHECKS_PING_URL` is configured but not yet read by monitor code.
 
 ## Related
 

@@ -3,7 +3,7 @@
 Commands:
 - collect    Fetch usage / inventory / costs from a provider into the data store.
 - probe      Send canary probes to a provider and store the results.
-- rules      Evaluate the rule set over recent state and fire alerts.
+- rules      Evaluate the rules in rules.yaml and send alert notices (#39).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
 
@@ -14,10 +14,11 @@ rolls back on failure, so a completed command leaves rows behind.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from pathlib import Path
+from typing import Annotated
 
 import typer
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import Connection as SAConnection
 
 import monitor.config as config
@@ -31,15 +32,15 @@ from monitor.db.upsert import (
     upsert_usage_rows,
 )
 from monitor.probes import runner as probe_runner
-from monitor.rules import alert as alert_rule
-from monitor.rules import remaining as rules_remaining
-from monitor.rules.anomaly import detect_usage_anomalies
+from monitor.rules.config import load_rules
+from monitor.rules.engine import evaluate_rule
+from monitor.rules.notify import Notification, make_sink
+from monitor.rules.registry import RULE_TYPES
 
 app = typer.Typer(help="Monitor CLI: collect usage, run probes, evaluate rules.")
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 COLLECT_WINDOW_DAYS = 1
-RULE_WINDOW_HOURS = 1
 
 PROVIDERS = ("anthropic", "openai")
 
@@ -60,18 +61,6 @@ def _utcnow() -> datetime:
 def nonempty_or_default(key: str) -> str:
     """Return a usable admin key: the supplied key, or a default if empty."""
     return key or "monitor"
-
-
-def _distinct_keys(conn: SAConnection, provider: str) -> list[tuple[str, bool]]:
-    """Return distinct (api_key_id, last_used_at) rows for a provider."""
-    rows = conn.execute(
-        text(
-            "SELECT api_key_id, last_used_at FROM key_inventory "
-            "WHERE provider = :p GROUP BY api_key_id, last_used_at"
-        ),
-        {"p": provider},
-    ).fetchall()
-    return [(r[0], bool(r[1])) for r in rows]
 
 
 @app.command()
@@ -143,83 +132,48 @@ def probe() -> None:
 
 
 @app.command()
-def rules(window_hours: int = typer.Option(RULE_WINDOW_HOURS, "--window-hours", "-w")) -> None:
-    """Evaluate the rule set over recent state and persist alert events."""
+def rules(
+    rules_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--rules-file",
+            help="Rules to evaluate. Defaults to the RULES_FILE setting (rules.yaml).",
+        ),
+    ] = None,
+) -> None:
+    """Evaluate the rules in the rules file, store alert state, then send notices.
+
+    Each rule runs inside its own savepoint, so one failing rule does not stop
+    the others; the command exits 1 when any rule failed. Notices are sent only
+    after the transaction commits (ADR-0003).
+    """
+    specs = load_rules(rules_file or Path(config.settings.rules_file), known_types=RULE_TYPES)
+    now = _utcnow()
+    notices: list[Notification] = []
+    failed: list[str] = []
     with _database_engine().begin() as conn:
-        end = _utcnow()
-        start = end - timedelta(hours=window_hours)
-        window = (start.isoformat(), end.isoformat())
-
-        # usage-anomaly rule (Tracer 11): robust z-score on hourly buckets.
-        for provider in PROVIDERS:
+        for spec in specs:
+            savepoint = conn.begin_nested()
             try:
-                for row in detect_usage_anomalies(
-                    conn, window, provider=provider, bucket_width="1h"
-                ):
-                    _persist_alert(conn, row)
-            except Exception as exc:  # noqa: BLE001
-                typer.echo(f"[rules] anomaly for {provider} skipped: {exc}")
+                findings = RULE_TYPES[spec.type](conn, spec.params, now)
+                notices += evaluate_rule(conn, spec, findings, now)
+            except Exception as exc:  # noqa: BLE001 - one rule must not stop the rest
+                savepoint.rollback()
+                failed.append(spec.id)
+                typer.echo(f"[rules] {spec.id} failed: {exc}")
+            else:
+                savepoint.commit()
 
-        # new-entity rule over recent key inventory snapshots.
-        try:
-            snapshots = [
-                {
-                    "provider": r[0],
-                    "api_key_id": r[1],
-                    "name": r[2],
-                    "snapshot_date": r[3].isoformat(),
-                }
-                for r in conn.execute(
-                    text(
-                        "SELECT provider, api_key_id, name, snapshot_date "
-                        "FROM key_inventory WHERE snapshot_date >= :cutoff"
-                    ),
-                    {"cutoff": start.isoformat()},
-                ).fetchall()
-            ]
-            for row in rules_remaining.new_entity_rule(conn, snapshots):
-                _persist_alert(conn, row)
-        except Exception as exc:  # noqa: BLE001
-            typer.echo(f"[rules] new_entity skipped: {exc}")
-
-        # absence rule for each provider.
-        for provider in PROVIDERS:
-            for key_id, _ in _distinct_keys(conn, provider):
-                try:
-                    for row in rules_remaining.absence_rule(
-                        conn, provider=provider, subject=key_id
-                    ):
-                        _persist_alert(conn, row)
-                except Exception as exc:  # noqa: BLE001
-                    typer.echo(f"[rules] absence for {provider}:{key_id} skipped: {exc}")
-
-        # governance rule for each provider.
-        for provider in PROVIDERS:
-            try:
-                for row in rules_remaining.governance_rule(conn, provider=provider):
-                    _persist_alert(conn, row)
-            except Exception as exc:  # noqa: BLE001
-                typer.echo(f"[rules] governance for {provider} skipped: {exc}")
-
-        typer.echo(f"[rules] evaluated window {start.isoformat()}..{end.isoformat()}")
-
-
-def _persist_alert(conn: SAConnection, row: dict[str, Any]) -> None:
-    """Fingerprint-based upsert of an alert event."""
-    should_fire, _state, _inserted_row = alert_rule.should_fire_alert(
-        conn,
-        fingerprint=row["fingerprint"],
-        rule_id=row["rule_id"],
-        subject=row.get("subject") or "",
-        severity=row.get("severity") or "info",
-        eval_count=1,
-        cooldown_evals=1,
-        fire_limit=3,
-        resolve_delay=3,
-        now=_utcnow(),
+    sink = make_sink(
+        config.settings.slack_webhook_url,
+        dashboard_url=config.settings.dashboard_url,
+        runbook_base_url=config.settings.runbook_base_url,
     )
-    if should_fire:
-        alert_rule.upsert_alert_event(conn, _inserted_row)
+    for notice in notices:
+        sink.send(notice)
+    typer.echo(f"[rules] evaluated {len(specs) - len(failed)} of {len(specs)} rules")
+    if failed:
+        raise typer.Exit(code=1)
 
 
 @app.command()

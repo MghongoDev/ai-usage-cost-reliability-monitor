@@ -1,0 +1,12 @@
+{
+  "text": "FIRING: API key name breaks the naming convention",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*FIRING: API key name breaks the naming convention*\n*What:* Key name 'Prod Key!' does not match ^[a-z0-9_-]+$\n*Where:* provider anthropic, scope wrkspc_01, key apikey_01\n*How much:* 1 key\n*When:* since 2026-12-01 12:00 UTC\n*Rule:* governance.key_naming (warning)\n<http://localhost:3000/d/overview|Dashboard> | <https://example.com/runbooks/governance-key-naming.md|Runbook>"
+      }
+    }
+  ]
+}

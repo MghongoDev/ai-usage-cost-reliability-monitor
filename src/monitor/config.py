@@ -20,6 +20,16 @@ class Settings(BaseSettings):
     # Alerting. Empty means the console sink.
     slack_webhook_url: str = ""
 
+    # The rules the `rules` command evaluates (issue #39, ADR-0003).
+    rules_file: str = "rules.yaml"
+
+    # Links carried by every alert notice. A rule's runbook file name is
+    # appended to runbook_base_url.
+    dashboard_url: str = "http://localhost:3000/d/overview"
+    runbook_base_url: str = (
+        "https://github.com/MghongoDev/ai-usage-cost-reliability-monitor/blob/main/docs/runbooks/"
+    )
+
     # Dead-man's switch. Pinged at the end of every healthy cycle.
     healthchecks_ping_url: str = ""
 
