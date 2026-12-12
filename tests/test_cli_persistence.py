@@ -298,52 +298,36 @@ def test_probe_leaves_rows_behind(db, monkeypatch: pytest.MonkeyPatch) -> None:
     assert count >= 2
 
 
-def test_rules_leave_alert_rows_behind(db, monkeypatch: pytest.MonkeyPatch) -> None:
-    from datetime import UTC, datetime
+def test_rules_leave_alert_rows_behind(db, tmp_path) -> None:
+    from datetime import date
 
-    def anomalies(conn, window, provider, bucket_width):
-        return [
-            {
-                "fingerprint": f"fp-{provider}",
-                "rule_id": "usage-anomaly",
-                "subject": "scope-1",
-                "severity": "warn",
-            }
-        ]
-
-    def should_fire(conn, **kwargs):
-        row = {
-            "fingerprint": kwargs["fingerprint"],
-            "rule_id": kwargs["rule_id"],
-            "subject": kwargs["subject"],
-            "severity": kwargs["severity"],
-            "state": "firing",
-            "first_fired_at": datetime.now(UTC),
-            "message": "anomaly",
-        }
-        return True, "firing", row
-
-    def upsert_alert(conn, row):
+    rules_file = tmp_path / "rules.yaml"
+    rules_file.write_text(
+        "rules:\n"
+        "  - id: governance.key_naming\n"
+        "    type: governance_naming\n"
+        "    severity: warning\n"
+        "    summary: API key name breaks the naming convention\n"
+        "    for_evaluations: 1\n"
+        "    resolve_after: 1\n"
+        "    cooldown: 1h\n"
+        "    runbook: governance-key-naming.md\n"
+    )
+    with _read_begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO alert_event "
-                "(fingerprint, rule_id, subject, severity, state, first_fired_at, message) "
-                "VALUES (:fingerprint, :rule_id, :subject, :severity, :state, "
-                ":first_fired_at, :message)"
+                "INSERT INTO key_inventory (provider, snapshot_date, api_key_id, name) "
+                "VALUES ('anthropic', :day, 'apikey_01', 'Bad Name')"
             ),
-            row,
+            {"day": date.today()},
         )
 
-    monkeypatch.setattr(cli, "detect_usage_anomalies", anomalies)
-    monkeypatch.setattr(cli.alert_rule, "should_fire_alert", should_fire)
-    monkeypatch.setattr(cli.alert_rule, "upsert_alert_event", upsert_alert)
-
-    result = CliRunner().invoke(cli.app, ["rules"])
+    result = CliRunner().invoke(cli.app, ["rules", "--rules-file", str(rules_file)])
 
     assert result.exit_code == 0, result.output
     with _read_connect() as conn:
         count = conn.execute(text("SELECT count(*) FROM alert_event")).scalar_one()
-    assert count >= 2
+    assert count == 1
 
 
 def test_collect_twice_against_simulator_leaves_identical_counts(

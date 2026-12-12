@@ -96,8 +96,42 @@ The Prometheus text emitted at GET /metrics. Do not call it a metrics page or
 a summary.
 
 **Alert state**
-Open alerts are `firing`; resolved alerts are `resolved`. Do not call it
+An alert is `pending` while its condition has held for fewer evaluations than
+the rule's `for_evaluations`, `firing` once it has, and `resolved` after the
+condition has been false for `resolve_after` evaluations. Do not call it
 open/closed or active/inactive.
+
+**Finding**
+One subject for which a rule's condition holds in this evaluation. A rule
+returns findings; the engine turns them into alert state. Do not call it a
+result or a hit.
+
+**Notice**
+A message sent to a sink about one alert: a fire notice, a reminder, or a
+resolve notice. Do not call it a notification event or a page.
+
+**Episode**
+One run of an alert from the first evaluation its condition holds to its
+resolve. A resolved alert that fires again starts a new episode. Do not call
+it an incident; that word belongs to the simulator's injected scenarios.
+
+**Policy**
+A rule's lifecycle settings in `rules.yaml`: `for_evaluations`,
+`resolve_after`, `cooldown` and `reminder_interval`. Do not call it the rule
+config or thresholds.
+
+**Cooldown**
+The minimum time between the last notice for a fingerprint and a new fire
+notice for it, so a flapping condition does not notify twice. Do not call it
+a snooze or a silence.
+
+**Reminder**
+A notice repeated at the rule's reminder interval while an alert stays
+firing. Do not call it a re-alert or an escalation.
+
+**Sink**
+Where the monitor delivers notices: the console by default, Slack when a
+webhook URL is set. Do not call it a channel or a notifier.
 
 **Rule**
 A named condition evaluated over recent state that can fire an alert. Do not

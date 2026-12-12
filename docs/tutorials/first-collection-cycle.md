@@ -27,9 +27,11 @@ outcome, latency, and status code in `probe_result`.
 make rules
 ```
 
-`monitor rules` evaluates the rule set over the trailing hour and persists
-alert events. Alerts that fired are written to the database; the command
-prints a summary.
+`monitor rules` evaluates the rules listed in `rules.yaml` and stores each
+alert's state. It prints a notice when an alert fires, and ends with
+`[rules] evaluated 1 of 1 rules`. With the simulator, the naming rule fires
+on the second run, because each simulator key name has a capital letter and
+a space.
 
 ## 4. Read the control plane
 

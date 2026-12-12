@@ -1,71 +1,80 @@
 # Add a rule
 
 Rules are the conditions the monitor evaluates to raise alerts. This guide
-shows how to add a new one.
+shows how to add one. The design is in ADR-0003.
 
-## Where rules live
+## How a rule runs
 
-The rule set is in `src/monitor/rules/`. Rule helpers live in their own
-modules, and `src/monitor/rules/__init__.py` lists the public names plus
-the alert-state constants.
+The `rules` command reads `rules.yaml`, runs each listed rule, and hands the
+rule's findings to the engine. The engine owns the alert lifecycle:
+fingerprints, pending to firing, cooldown, reminders and resolve notices.
+The engine stores state in `alert_event` and sends notices to the console,
+or to Slack when `SLACK_WEBHOOK_URL` is set.
+
+A rule only decides which subjects match its condition right now. It never
+writes alert rows or sends anything.
 
 ## The rule contract
 
-A rule is a pure function over database state:
+A rule type is a function `(conn, params, now) -> list[Finding]`:
 
-- it takes a database connection and the current window (and usually a
-  `provider`);
-- it reads from the fact tables and reference tables;
-- it yields a list of alert row dicts, or an empty list when the condition
-  does not hold.
+- `conn` is the database connection, `params` the rule's `params` from
+  `rules.yaml`, and `now` the evaluation time.
+- It returns one `Finding` per subject whose condition holds now, and an
+  empty list when none does. A subject with no finding counts as clear,
+  which is how its alert resolves.
 
-An alert row dict has at least these keys:
+A `Finding` has these fields:
 
-| Key | Purpose |
+| Field | Purpose |
 | --- | --- |
-| rule_id | the rule's identity |
-| subject | the entity the rule watched (scope, key, model) |
-| severity | info, warning, or critical |
-| message | what happened |
-| fingerprint | rule plus subject, used for deduplication |
-
-The rule engine handles the rest of the lifecycle: fingerprint
-deduplication, the pending-to-firing transition, cooldown, and
-resolve-delay.
-
-Current rules:
-
-| rule_id | What it watches | Tracer |
-| --- | --- | --- |
-| usage.anomaly | Robust z-score on hourly usage buckets | 11 |
-| budget.projection | Projected month-end spend above budget | 10 |
-| new_entity | A new key or model appears | 12 |
-| absence | A collector is stale or a key is dormant | 12 |
-| governance | Key naming or ownership convention violations | 12 |
-| slo.burn | SLO error-budget burn rate | 12 |
+| subject | What the rule watched, unique within the rule, such as `anthropic:apikey_01`. The fingerprint is the rule id plus this. |
+| detail | What happened, in one sentence. |
+| provider, scope_id, api_key_id | Where. Leave a field as `None` when it does not apply. |
+| amount | How much, such as `1 key` or `$950 of $1,000`. |
 
 ## Add the rule
 
-1. Create the rule in its own module under `src/monitor/rules/`.
-2. Export it from `src/monitor/rules/__init__.py`.
-3. Call it from the rule loop in `src/monitor/cli.py` so it runs each
-   cycle.
-4. Add a test that feeds known state and asserts the alert rows it
-   produces.
+1. Write the function in its own module under `src/monitor/rules/`, with a
+   docstring that cites its issue.
+2. Register it under a type name in `RULE_TYPES` in
+   `src/monitor/rules/registry.py`.
+3. Write its runbook in `docs/how-to/runbooks/`: what fired, why it matters, what to
+   check and what to do.
+4. List it in `rules.yaml`:
+
+   ```yaml
+   - id: usage.anomaly
+     type: robust_z
+     severity: warning
+     summary: Usage on one key is far above its usual level
+     params:
+       min_tokens: 10000
+     for_evaluations: 2
+     resolve_after: 3
+     cooldown: 1h
+     reminder_interval: 4h
+     runbook: usage-anomaly.md
+   ```
+
+   `for_evaluations` and `resolve_after` count evaluations, and the deployed
+   cycle evaluates every 15 minutes. `cooldown` and `reminder_interval` are
+   durations such as `30m`, `4h` or `7d`. `reminder_interval` is optional.
+5. Add unit tests that feed known database state to the function and check
+   the findings it returns.
 
 ## Verify
 
-Run the rules and check the alerts:
-
 ```bash
-uv run monitor rules --window-hours 1
-curl http://127.0.0.1:8001/alerts?state=firing
+uv run monitor rules
+curl "http://127.0.0.1:8002/alerts?state=firing"
 ```
 
-A rule that fires every cycle has no resolve condition. A rule that never
-fires is waiting for a signal it does not yet track.
+`monitor rules` prints each notice it sends and ends with
+`[rules] evaluated N of N rules`. It exits 1 if any rule failed, and names
+the rule.
 
 ## Related
 
-- The rule reference describes each rule in the current set.
-- The test suite shows the shape of a rule test.
+- ADR-0003 records the lifecycle rules.
+- `tests/test_alert_engine.py` runs a rule end to end through the CLI.

@@ -128,8 +128,8 @@ Rows: `provider`, `slo_name`, `window`, `start`, `end`,
 
 Alert events. Query parameters:
 
-- `state` (optional): `firing` or `resolved`. When omitted, all states
-  return.
+- `state` (optional): `pending`, `firing` or `resolved`. When omitted, all
+  states return.
 - `limit` (default 100).
 
 Rows: `id`, `fingerprint`, `rule_id`, `subject`, `severity`, `state`,
@@ -140,5 +140,5 @@ Rows: `id`, `fingerprint`, `rule_id`, `subject`, `severity`, `state`,
 
 - Dataset endpoints return newest rows first.
 - Metric families count rows persisted, not rows in a single request.
-- `/alerts` uses the literal `state` values from `alert_event`: `firing`
-  and `resolved`.
+- `/alerts` uses the literal `state` values from `alert_event`: `pending`,
+  `firing` and `resolved`. ADR-0003 describes the lifecycle.

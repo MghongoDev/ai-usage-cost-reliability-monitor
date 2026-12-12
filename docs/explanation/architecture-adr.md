@@ -1,6 +1,6 @@
 # Architecture decision records
 
-The deployment and data flow are governed by the ADRs below.
+The ADRs below govern the deployment, the data flow and the alert lifecycle.
 
 ## ADR 0001: GitHub Actions cron drives collection, Render serves Grafana
 
@@ -25,12 +25,23 @@ The database stays in the workflow container so the cycle is fast and the
 blast radius is small. Grafana runs where it is read, not where the data is
 written.
 
+## ADR 0003: Alert lifecycle
+
+- Source: `docs/adr/0003-alert-lifecycle.md`
+
+Rules are listed in `rules.yaml`. A rule returns the subjects whose condition
+holds now; the engine keeps each alert's state in `alert_event` and decides
+when to send a fire notice, a reminder or a resolve notice. Notices go out
+after the database commit, so a restart never resends one. The cost is that a
+crash between commit and send loses that notice.
+
 ## Index
 
 | ADR | Decision |
 | --- | --- |
 | 0001 | GitHub Actions cron drives collection; Render serves Grafana |
 | 0002 | Deployment architecture: GitHub Actions scheduler + Render free services |
+| 0003 | Alert lifecycle: rules in YAML, state in alert_event, notices sent after commit |
 
 ## Related
 
