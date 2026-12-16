@@ -46,8 +46,9 @@ completed hourly bucket, never the hour still filling (ADR-0006).
 
 **Baseline**
 The values a bucket is compared with. For the usage anomaly rule, a key's
-tokens in the same hour of the week in each of the previous four weeks. It
-never includes the bucket being scored (ADR-0006).
+tokens in the same hour of the week in each of the previous four weeks, with
+0 for an hour that has no row. Hours before the key's first row are left out.
+It never includes the bucket being scored (ADR-0006).
 
 **Anomaly score**
 How far a key's hourly tokens sit above its baseline, measured with the

@@ -25,7 +25,7 @@ describes the alert lifecycle every rule shares, and the
 | --- | --- | --- |
 | threshold | 3.5 | The lowest anomaly score that counts as a spike. |
 | min_tokens | 1000 | An hour with fewer tokens is not scored. |
-| baseline_weeks | 4 | How many earlier weeks give the baseline. A key needs at least three baseline points to be scored. |
+| baseline_weeks | 4 | How many earlier weeks give the baseline. An hour with no row counts as 0 tokens once the key has been seen; a key needs at least three baseline points to be scored. |
 
 ## Lifecycle settings
 

@@ -65,7 +65,8 @@ provider, so one failed probe moves the 1-hour window a long way.
 
 The usage anomaly rule scores each key's last completed hour by its tokens,
 against the same hour in the previous four weeks, with the median and a
-floored MAD. A key needs three weeks of history before it is scored, and only
+floored MAD. An idle hour counts as 0 tokens once the key has been seen. A key
+needs three weeks of history before it is scored, and only
 rises alert. The cost is that a new key is not covered by this rule, and a
 key with a perfectly steady baseline needs a rise of about 26% to alert.
 

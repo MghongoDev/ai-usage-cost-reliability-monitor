@@ -41,6 +41,7 @@ hours. Tokens are spent before the cost report shows them.
 
 ## If the rule is too noisy or too quiet
 
-The baseline needs at least three of the four previous weeks, so a new key is
-not scored for its first three weeks. Change `threshold` or `min_tokens` for
+An hour with no usage counts as 0 tokens in the baseline, so a usually idle
+key alerts on any hour over `min_tokens`. The baseline needs three of the four
+previous weeks, so a new key is not scored for its first three weeks. Change `threshold` or `min_tokens` for
 the rule in `rules.yaml` in a pull request.
