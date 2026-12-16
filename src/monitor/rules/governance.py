@@ -4,6 +4,7 @@ Using only the latest snapshot means a renamed, revoked or deleted key stops
 matching, so its alert can resolve.
 
 - governance_naming: a key's name breaks the naming pattern (#39, ADR-0003).
+- key_owner: a key has no owner, or a blank one (#41, ADR-0007).
 - unused_key: an active key created more than `unused_after` ago has had no
   hourly usage for that long (#41, ADR-0007). A key with no status counts as
   active, because OpenAI project keys carry none. The rule waits until the
@@ -115,3 +116,28 @@ def unused_key(conn: Connection, params: dict[str, Any], now: datetime) -> list[
             )
         )
     return findings
+
+
+def key_owner(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
+    """One finding per key in the latest inventory with no owner."""
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT k.provider, k.api_key_id, k.scope_id
+            FROM ({_LATEST_KEYS}) k
+            WHERE k.owner IS NULL OR trim(k.owner) = ''
+            ORDER BY k.provider, k.api_key_id
+            """
+        )
+    ).fetchall()
+    return [
+        Finding(
+            subject=f"{row.provider}:{row.api_key_id}",
+            detail=f"Key {row.api_key_id} on {row.provider} has no owner",
+            provider=row.provider,
+            scope_id=row.scope_id,
+            api_key_id=row.api_key_id,
+            amount="1 key",
+        )
+        for row in rows
+    ]

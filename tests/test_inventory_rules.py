@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
-from monitor.rules.governance import unused_key
+from monitor.rules.governance import key_owner, unused_key
 from monitor.rules.inventory import dormant_key_rule, new_entity_rule
 
 NOW = datetime(2026, 12, 17, 10, 20, tzinfo=UTC)
@@ -293,3 +293,34 @@ def test_the_unused_finding_names_the_last_use(db) -> None:
         "Key key_a on anthropic has had no usage for at least 14 days; "
         "last used 2026-11-20 09:00 UTC"
     )
+
+
+def _ownerless(db) -> list[str]:
+    with db.connect() as conn:
+        return [f.subject for f in key_owner(conn, {}, NOW)]
+
+
+def test_a_key_with_no_owner_breaks_governance(db) -> None:
+    _listed_today(db, "key_a", owner=None)
+    _listed_today(db, "key_b", owner="  ")
+    _listed_today(db, "key_c", owner="user_01")
+
+    assert _ownerless(db) == ["anthropic:key_a", "anthropic:key_b"]
+
+
+def test_only_the_latest_snapshot_is_checked_for_owners(db) -> None:
+    # key_a had no owner two days ago; today's snapshot names one.
+    _inventory(db, "key_a", NOW - timedelta(days=2), owner=None)
+    _listed_today(db, "key_a", owner="user_01")
+
+    assert _ownerless(db) == []
+
+
+def test_the_owner_finding_names_the_key(db) -> None:
+    _listed_today(db, "key_a", owner=None)
+
+    with db.connect() as conn:
+        (finding,) = key_owner(conn, {}, NOW)
+    assert finding.api_key_id == "key_a"
+    assert finding.scope_id == "ws_1"
+    assert finding.detail == "Key key_a on anthropic has no owner"

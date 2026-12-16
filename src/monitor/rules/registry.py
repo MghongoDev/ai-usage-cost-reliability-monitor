@@ -15,13 +15,14 @@ from sqlalchemy import Connection
 
 from monitor.rules.anomaly import robust_z_rule
 from monitor.rules.engine import Finding
-from monitor.rules.governance import governance_naming, unused_key
+from monitor.rules.governance import governance_naming, key_owner, unused_key
 from monitor.rules.inventory import dormant_key_rule, new_entity_rule
 
 RuleFunction = Callable[[Connection, dict[str, Any], datetime], list[Finding]]
 
 RULE_TYPES: dict[str, RuleFunction] = {
     "governance_naming": governance_naming,
+    "key_owner": key_owner,
     "robust_z": robust_z_rule,
     "new_entity": new_entity_rule,
     "dormant_key": dormant_key_rule,

@@ -20,6 +20,17 @@ rules:
     reminder_interval: 24h
     runbook: governance-key-naming.md
 
+  - id: governance.key_owner
+    type: key_owner
+    severity: warning
+    summary: An API key has no owner
+    params: {}
+    for_evaluations: 2
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: governance-key-owner.md
+
   - id: usage.anomaly
     type: robust_z
     severity: critical

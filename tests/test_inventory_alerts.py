@@ -108,3 +108,21 @@ def test_an_unused_key_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None
     ]
     # key_idle is also new to the inventory, so count only this rule's notice.
     assert output.count("FIRING: An active key has had no usage") == 1
+
+
+def test_a_key_with_no_owner_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO key_inventory (provider, snapshot_date, api_key_id, name, status, "
+                "fetched_at) VALUES ('anthropic', :day, 'key_a', 'key_a', 'active', :fetched)"
+            ),
+            {"day": START.date(), "fetched": START},
+        )
+
+    output = _run_every_15_minutes(monkeypatch)
+
+    assert _alerts(db, "governance.key_owner") == [
+        ("governance.key_owner:anthropic:key_a", "firing")
+    ]
+    assert output.count("FIRING: An API key has no owner") == 1
