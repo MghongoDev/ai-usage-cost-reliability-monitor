@@ -13,6 +13,7 @@ compared to the same hour of week over the recent history.
 from __future__ import annotations
 
 import logging
+import statistics
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -108,6 +109,31 @@ def _robust_z_score(value: float, history: list[float]) -> float | None:
         return None
 
     return 0.6745 * (value - median) / mad
+
+
+# Scale that makes the MAD comparable to a standard deviation.
+MAD_SCALE = 0.6745
+# The MAD is floored at this fraction of the median, and at MIN_MAD, so a flat
+# baseline still scores a spike instead of dividing by zero (ADR-0006).
+MAD_FLOOR_FRACTION = 0.05
+MIN_MAD = 1.0
+# Fewer baseline points than this gives no score.
+MIN_BASELINE_POINTS = 3
+
+
+def robust_z(value: float, baseline: list[float]) -> float | None:
+    """Score *value* against *baseline* with the median and MAD.
+
+    Returns None when the baseline has fewer than MIN_BASELINE_POINTS points.
+    One past spike in the baseline barely moves the median or the MAD, so it
+    does not hide the next one.
+    """
+    if len(baseline) < MIN_BASELINE_POINTS:
+        return None
+    median = statistics.median(baseline)
+    mad = statistics.median(abs(v - median) for v in baseline)
+    mad = max(mad, MAD_FLOOR_FRACTION * median, MIN_MAD)
+    return MAD_SCALE * (value - median) / mad
 
 
 def _find_same_hour_of_week(candidate: datetime, history: list[datetime]) -> datetime | None:
