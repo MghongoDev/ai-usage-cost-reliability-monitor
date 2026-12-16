@@ -48,6 +48,9 @@ simulator and the collector.
 
 ## When no probe row appears
 
+If `probe` exits with `ANTHROPIC_PROBE_KEY is the admin key` (or the OpenAI
+equivalent), it sent nothing. Set a key that can only call the message API.
+
 `probe` prints why it sent nothing:
 
 - `not due`: the provider was probed less than `PROBE_INTERVAL_MINUTES`

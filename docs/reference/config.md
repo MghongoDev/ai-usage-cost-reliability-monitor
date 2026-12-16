@@ -13,7 +13,7 @@ The monitor reads its settings from the environment, in
 | OPENAI_BASE_URL | `http://localhost:8001/openai` | Base URL for the OpenAI provider or simulator. |
 | ANTHROPIC_ADMIN_KEY | (empty) | Admin key for Anthropic. The simulator ignores it; a real run sets it. |
 | OPENAI_ADMIN_KEY | (empty) | Admin key for OpenAI. |
-| ANTHROPIC_PROBE_KEY | (empty) | Probe key for Anthropic: a key that may call the message API. Never an admin key (ADR-0005). |
+| ANTHROPIC_PROBE_KEY | (empty) | Probe key for Anthropic: a key that may call the message API. `probe` refuses to run when it equals the admin key (ADR-0005). |
 | OPENAI_PROBE_KEY | (empty) | Probe key for OpenAI. |
 | ANTHROPIC_PROBE_MODEL | `claude-haiku-5-5` | The model Anthropic probes call. |
 | OPENAI_PROBE_MODEL | `gpt-4o-mini` | The model OpenAI probes call. |

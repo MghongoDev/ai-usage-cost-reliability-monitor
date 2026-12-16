@@ -23,7 +23,8 @@ loaded prices into `price_table` outside the tests. Availability counts every
    `OPENAI_PROBE_KEY` authenticate probes. `ANTHROPIC_PROBE_MODEL`
    (default `claude-haiku-5-5`) and `OPENAI_PROBE_MODEL` (default
    `gpt-4o-mini`) name the model. The caller names the provider; the runner
-   never reads it from the URL.
+   never reads it from the URL. `probe` exits with an error, before it sends
+   anything, when a provider's probe key is the same as its admin key.
 2. **Price probes from `price_table`.** `monitor seed-prices` loads the
    researched prices, and `make migrate` runs it. Today's probe spend is the
    input and output tokens in `probe_result` since UTC midnight, priced at
