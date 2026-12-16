@@ -123,8 +123,18 @@ def _collect_provider(conn: SAConnection, provider: str, days: int) -> None:
 @app.command()
 def probe() -> None:
     """Run canary probes against each provider and store the results."""
+    s = config.settings
+    for provider in ("anthropic", "openai"):
+        probe_key = getattr(s, f"{provider}_probe_key")
+        if probe_key and probe_key == getattr(s, f"{provider}_admin_key"):
+            # Probes must never carry admin rights (#37, ADR-0005).
+            typer.echo(
+                f"[probe] {provider.upper()}_PROBE_KEY is the admin key; "
+                "set a key that can only call the message API",
+                err=True,
+            )
+            raise typer.Exit(code=1)
     with _database_engine().begin() as conn:
-        s = config.settings
         jobs = (
             ("anthropic", s.anthropic_base_url, s.anthropic_probe_key, s.anthropic_probe_model),
             ("openai", s.openai_base_url, s.openai_probe_key, s.openai_probe_model),

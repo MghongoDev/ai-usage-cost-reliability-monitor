@@ -121,3 +121,24 @@ def test_probe_command_uses_probe_keys_and_each_providers_model(
     ]
     assert s.anthropic_probe_model.startswith("claude-")
     assert s.openai_probe_model.startswith("gpt-")
+
+
+def test_probe_refuses_a_probe_key_that_is_the_admin_key(
+    db, sim: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = cli.config.settings
+    monkeypatch.setattr(s, "openai_admin_key", "sk-admin-same")
+    monkeypatch.setattr(s, "openai_probe_key", "sk-admin-same")
+    sent: list[httpx.Request] = []
+    real_runner = cli.probe_runner.ProbeRunner
+
+    def runner(**kwargs: Any) -> ProbeRunner:
+        return real_runner(**kwargs, transport=forwarding(sim, f"/{kwargs['provider']}", sent))
+
+    monkeypatch.setattr(cli.probe_runner, "ProbeRunner", runner)
+
+    result = CliRunner().invoke(cli.app, ["probe"])
+
+    assert result.exit_code != 0
+    assert "OPENAI_PROBE_KEY is the admin key" in result.output
+    assert sent == []
