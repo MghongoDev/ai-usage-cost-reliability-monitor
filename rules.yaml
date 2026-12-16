@@ -4,7 +4,7 @@
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/how-to/runbooks/.
 #
-# Tickets #41 (inventory), #42 (stale collectors, probe cap),
+# Tickets #42 (stale collectors, probe cap),
 # #44 (budget projection) and #45 (SLO burn) add their rules here.
 
 rules:
@@ -33,3 +33,17 @@ rules:
     cooldown: 1h
     reminder_interval: 4h
     runbook: usage-anomaly.md
+
+  # A new key or model stays a finding for `window` after it is first seen,
+  # so one evaluation is enough to fire and the reminder never comes due.
+  - id: inventory.new_entity
+    type: new_entity
+    severity: warning
+    summary: A key or model was seen for the first time
+    params:
+      window: 24h
+    for_evaluations: 1
+    resolve_after: 1
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: new-entity.md
