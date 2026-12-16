@@ -6,7 +6,7 @@ over models and scopes, so Anthropic rows with no request count are scored.
 The baseline is the same hour of week in each of the previous weeks; it never
 includes the bucket being scored. Providers store no row for an idle hour, so
 a baseline hour with no row counts as 0 tokens, unless it comes before the
-key's first row. The score uses the median and MAD, so one
+key's first hourly row. The score uses the median and MAD, so one
 past spike in the baseline does not hide the next one.
 
 A key is a finding when its hour has at least `min_tokens` tokens and scores
@@ -65,7 +65,11 @@ def last_completed_hour(now: datetime) -> datetime:
 
 
 def _first_seen(conn: Connection, keys: list[tuple[str, str]]) -> dict[tuple[str, str], datetime]:
-    """The start of each key's earliest usage row, at any bucket width."""
+    """The start of each key's earliest hourly usage row.
+
+    Only hourly rows count: a daily row starts at 00:00, so it would mark the
+    key as seen up to 23 hours before it was used.
+    """
     if not keys:
         return {}
     rows = conn.execute(
@@ -73,7 +77,8 @@ def _first_seen(conn: Connection, keys: list[tuple[str, str]]) -> dict[tuple[str
             """
             SELECT provider, api_key_id, min(bucket_start) AS first_seen
             FROM usage_fact
-            WHERE (provider, api_key_id) IN (
+            WHERE bucket_width = '1h'
+              AND (provider, api_key_id) IN (
                 SELECT * FROM unnest(CAST(:providers AS text[]), CAST(:keys AS text[]))
             )
             GROUP BY provider, api_key_id
@@ -91,7 +96,7 @@ def _baseline(
 
     Providers store no row for an idle hour, so a baseline hour with no row
     counts as 0 tokens once the key has been seen. Hours before the key's
-    first row are not baseline points (ADR-0006).
+    first hourly row are not baseline points (ADR-0006).
     """
     return [stored.get(hour, 0.0) for hour in hours if hour >= first_seen]
 
