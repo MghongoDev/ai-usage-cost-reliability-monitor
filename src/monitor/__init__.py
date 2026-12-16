@@ -51,9 +51,9 @@ from monitor.rules import (
     STATE_PENDING,
     STATE_RESOLVED,
     absence_rule,
-    robust_z_rule,
     governance_naming,
     new_entity_rule,
+    robust_z_rule,
     slo_burn_rule,
 )
 from monitor.rules.alert import evaluate_budget_projection_rule
