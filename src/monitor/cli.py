@@ -137,9 +137,10 @@ def probe() -> None:
             skip = probe_budget.check(conn, provider, model, now, s.probe_daily_cap_usd)
             if skip is not None:
                 probe_budget.record_skip(conn, skip, now)
+                spent = "unknown" if skip.spent_usd is None else f"{skip.spent_usd:.6f}"
                 typer.echo(
                     f"[probe] {provider}: skipped ({skip.reason}; "
-                    f"spent {skip.spent_usd} of {skip.cap_usd} USD today)"
+                    f"spent {spent} of {skip.cap_usd:.6f} USD today)"
                 )
                 continue
             _sleep(random.uniform(0, s.probe_jitter_seconds))

@@ -103,7 +103,7 @@ def test_probes_stop_once_todays_spend_reaches_the_cap(db, runner, monkeypatch) 
         ("anthropic", "spend_cap", Decimal("0.000150"), Decimal("0.000150")),
         ("openai", "spend_cap", Decimal("0.000150"), Decimal("0.000150")),
     ]
-    assert "skipped" in result.output
+    assert "anthropic: skipped (spend_cap; spent 0.000150 of 0.000150 USD today)" in result.output
 
 
 def test_yesterdays_spend_does_not_count(db, runner, monkeypatch) -> None:
