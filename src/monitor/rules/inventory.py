@@ -1,88 +1,136 @@
-"""Inventory rules: new keys and models, and dormant keys (issue #41, ADR-0007).
+"""Inventory rules: new keys and models, dormant keys and unused keys.
+
+Issue #41, ADR-0007. Each rule reads usage history as well as the key
+inventory.
 
 A key is seen at the earliest of its provider creation time, its first key
 inventory fetch and its first hourly usage row; a model is seen at its first
 hourly usage row. Creation time counts because a backfill writes usage but
 no inventory, so the first fetch after it lists keys that are months old.
+The monitor has watched a provider since its first stored inventory fetch or
+hourly usage row; a creation time is not stored data, so it does not count.
 
-A key or model is new when its first sighting, over the whole of history,
-falls within the last `window`. The monitor must also have stored data for
-the provider (an inventory fetch or a usage row, not a creation time) from
-before the window: on an empty database the first collection sees every
-key at once, and none of them is new.
-
-A key is dormant when its earliest hourly usage in the last `window` comes
-after at least `dormant_after` with no usage, and the key was seen before
-that quiet stretch began. A key never used since it was first seen counts
-as quiet from then. The provider must have been watched, through inventory
-fetches or usage rows, since the quiet stretch began: without that, the
-monitor cannot tell a quiet key from one it was not watching.
+- new_entity_rule: a key or model first seen within the last `window`. The
+  provider must have been watched since before the window: on an empty
+  database the first collection sees every key at once, and none is new.
+- dormant_key_rule: a key whose earliest hourly usage in the last `window`
+  follows at least `dormant_after` with no usage. The key must have been seen,
+  and the provider watched, since before that quiet stretch began.
+- unused_key: an active key in the latest inventory snapshot, first seen more
+  than `unused_after` ago, with no hourly usage for that long. A key with no
+  status counts as active, because OpenAI project keys carry none. The
+  provider must have been watched for `unused_after`.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
 
 from monitor.rules.config import parse_duration
 from monitor.rules.engine import Finding
+from monitor.rules.governance import LATEST_KEYS
 
 DEFAULT_WINDOW = "24h"
 DEFAULT_DORMANT_AFTER = "14d"
+DEFAULT_UNUSED_AFTER = "14d"
 
-_FIRST_SEEN = """
-WITH key_rows AS (
-    SELECT provider, api_key_id AS id,
-           least(min(fetched_at), min(created_at)) AS first_seen,
-           min(scope_id) AS scope_id
-    FROM key_inventory
-    GROUP BY provider, api_key_id
-    UNION ALL
-    SELECT provider, api_key_id, min(bucket_start), min(scope_id)
-    FROM usage_fact
-    WHERE bucket_width = '1h' AND api_key_id IS NOT NULL
+
+def _key_first_seen(alias: str) -> str:
+    """SQL for when the key in row *alias* was first seen."""
+    return f"""least(
+        (SELECT least(min(seen_k.fetched_at), min(seen_k.created_at))
+         FROM key_inventory seen_k
+         WHERE seen_k.provider = {alias}.provider AND seen_k.api_key_id = {alias}.api_key_id),
+        (SELECT min(seen_u.bucket_start) FROM usage_fact seen_u
+         WHERE seen_u.provider = {alias}.provider AND seen_u.api_key_id = {alias}.api_key_id
+           AND seen_u.bucket_width = '1h'))"""
+
+
+def _key_last_used(alias: str, before: str) -> str:
+    """SQL for the key's last hourly usage row that starts before *before*."""
+    return f"""(SELECT max(seen_u.bucket_start) FROM usage_fact seen_u
+        WHERE seen_u.provider = {alias}.provider AND seen_u.api_key_id = {alias}.api_key_id
+          AND seen_u.bucket_width = '1h' AND seen_u.bucket_start < {before})"""
+
+
+def _watched_since(alias: str) -> str:
+    """SQL for the provider's first stored inventory fetch or hourly usage row."""
+    return f"""least(
+        (SELECT min(seen_k.fetched_at) FROM key_inventory seen_k
+         WHERE seen_k.provider = {alias}.provider),
+        (SELECT min(seen_u.bucket_start) FROM usage_fact seen_u
+         WHERE seen_u.provider = {alias}.provider AND seen_u.bucket_width = '1h'))"""
+
+
+_NEW = f"""
+WITH keys AS (
+    SELECT provider, api_key_id, min(scope_id) AS scope_id
+    FROM (
+        SELECT provider, api_key_id, scope_id FROM key_inventory
+        UNION ALL
+        SELECT provider, api_key_id, scope_id FROM usage_fact
+        WHERE bucket_width = '1h' AND api_key_id IS NOT NULL
+    ) rows
     GROUP BY provider, api_key_id
 ),
 entities AS (
-    SELECT 'key' AS kind, provider, id, min(first_seen) AS first_seen,
-           min(scope_id) AS scope_id
-    FROM key_rows
-    GROUP BY provider, id
+    SELECT 'key' AS kind, k.provider, k.api_key_id AS id,
+           {_key_first_seen("k")} AS first_seen, k.scope_id
+    FROM keys k
     UNION ALL
     SELECT 'model', provider, model, min(bucket_start), min(scope_id)
     FROM usage_fact
     WHERE bucket_width = '1h' AND model IS NOT NULL
     GROUP BY provider, model
-),
-providers AS (
-    -- When the monitor started watching: stored data only, not creation times.
-    SELECT provider, min(at) AS first_seen
-    FROM (
-        SELECT provider, fetched_at AS at FROM key_inventory
-        UNION ALL
-        SELECT provider, bucket_start FROM usage_fact WHERE bucket_width = '1h'
-    ) stored
-    GROUP BY provider
 )
-SELECT e.kind, e.provider, e.id, e.first_seen, e.scope_id
+SELECT e.kind, e.provider, e.id, e.first_seen, e.scope_id,
+       {_watched_since("e")} AS watched_since
 FROM entities e
-JOIN providers p ON p.provider = e.provider
-WHERE e.first_seen >= :since
-  AND e.first_seen <= :now
-  AND p.first_seen < :since
+WHERE e.first_seen >= :since AND e.first_seen <= :now
 ORDER BY e.kind, e.provider, e.id
+"""
+
+_WOKEN = f"""
+WITH woken AS (
+    SELECT provider, api_key_id, min(bucket_start) AS woke, min(scope_id) AS scope_id
+    FROM usage_fact
+    WHERE bucket_width = '1h'
+      AND api_key_id IS NOT NULL
+      AND bucket_start >= :since
+      AND bucket_start <= :now
+    GROUP BY provider, api_key_id
+)
+SELECT w.provider, w.api_key_id, w.woke, w.scope_id,
+       {_key_last_used("w", "w.woke")} AS last_used,
+       {_key_first_seen("w")} AS first_seen,
+       {_watched_since("w")} AS watched_since
+FROM woken w
+ORDER BY w.provider, w.api_key_id
+"""
+
+_LISTED = f"""
+SELECT k.provider, k.api_key_id, k.scope_id,
+       {_key_last_used("k", "'infinity'")} AS last_used,
+       {_key_first_seen("k")} AS first_seen,
+       {_watched_since("k")} AS watched_since
+FROM ({LATEST_KEYS}) k
+WHERE k.status IS NULL OR k.status = 'active'
+ORDER BY k.provider, k.api_key_id
 """
 
 
 def new_entity_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
     """One finding per key or model first seen within the last `window`."""
     since = now - parse_duration(str(params.get("window", DEFAULT_WINDOW)))
-    rows = conn.execute(text(_FIRST_SEEN), {"since": since, "now": now}).fetchall()
+    rows = conn.execute(text(_NEW), {"since": since, "now": now}).fetchall()
 
     findings = []
     for row in rows:
+        if row.watched_since >= since:
+            continue
         is_key = row.kind == "key"
         findings.append(
             Finding(
@@ -98,37 +146,6 @@ def new_entity_rule(conn: Connection, params: dict[str, Any], now: datetime) -> 
             )
         )
     return findings
-
-
-_WOKEN = """
-WITH woken AS (
-    SELECT provider, api_key_id, min(bucket_start) AS woke, min(scope_id) AS scope_id
-    FROM usage_fact
-    WHERE bucket_width = '1h'
-      AND api_key_id IS NOT NULL
-      AND bucket_start >= :since
-      AND bucket_start <= :now
-    GROUP BY provider, api_key_id
-)
-SELECT w.provider, w.api_key_id, w.woke, w.scope_id,
-       (SELECT max(u.bucket_start) FROM usage_fact u
-        WHERE u.provider = w.provider AND u.api_key_id = w.api_key_id
-          AND u.bucket_width = '1h' AND u.bucket_start < w.woke) AS last_used,
-       least(
-           (SELECT least(min(k.fetched_at), min(k.created_at)) FROM key_inventory k
-            WHERE k.provider = w.provider AND k.api_key_id = w.api_key_id),
-           (SELECT min(u.bucket_start) FROM usage_fact u
-            WHERE u.provider = w.provider AND u.api_key_id = w.api_key_id
-              AND u.bucket_width = '1h')
-       ) AS first_seen,
-       least(
-           (SELECT min(k.fetched_at) FROM key_inventory k WHERE k.provider = w.provider),
-           (SELECT min(u.bucket_start) FROM usage_fact u
-            WHERE u.provider = w.provider AND u.bucket_width = '1h')
-       ) AS watched_since
-FROM woken w
-ORDER BY w.provider, w.api_key_id
-"""
 
 
 def dormant_key_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
@@ -163,6 +180,43 @@ def dormant_key_rule(conn: Connection, params: dict[str, Any], now: datetime) ->
             )
         )
     return findings
+
+
+def unused_key(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
+    """One finding per active key with no hourly usage for `unused_after`."""
+    setting = str(params.get("unused_after", DEFAULT_UNUSED_AFTER))
+    cutoff = now - parse_duration(setting)
+    rows = conn.execute(text(_LISTED)).fetchall()
+
+    findings = []
+    for row in rows:
+        if row.watched_since > cutoff or row.first_seen > cutoff:
+            continue
+        if row.last_used is not None and row.last_used >= cutoff:
+            continue
+        last = "never used" if row.last_used is None else f"last used {_utc(row.last_used, now)}"
+        findings.append(
+            Finding(
+                subject=f"{row.provider}:{row.api_key_id}",
+                detail=(
+                    f"Key {row.api_key_id} on {row.provider} has had no usage for at "
+                    f"least {_describe(setting)}; {last}"
+                ),
+                provider=row.provider,
+                scope_id=row.scope_id,
+                api_key_id=row.api_key_id,
+                amount="1 key",
+            )
+        )
+    return findings
+
+
+def _describe(setting: str) -> str:
+    """`14d` reads as `14 days`; any other duration reads as written."""
+    duration = parse_duration(setting)
+    if duration >= timedelta(days=1) and duration % timedelta(days=1) == timedelta(0):
+        return f"{duration.days} days"
+    return setting
 
 
 def _utc(moment: datetime, now: datetime) -> str:

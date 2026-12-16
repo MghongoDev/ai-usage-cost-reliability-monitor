@@ -15,8 +15,8 @@ from sqlalchemy import Connection
 
 from monitor.rules.anomaly import robust_z_rule
 from monitor.rules.engine import Finding
-from monitor.rules.governance import governance_naming, key_owner, unused_key
-from monitor.rules.inventory import dormant_key_rule, new_entity_rule
+from monitor.rules.governance import governance_naming, key_owner
+from monitor.rules.inventory import dormant_key_rule, new_entity_rule, unused_key
 
 RuleFunction = Callable[[Connection, dict[str, Any], datetime], list[Finding]]
 

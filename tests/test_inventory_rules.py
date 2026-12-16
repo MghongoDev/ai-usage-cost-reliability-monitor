@@ -11,8 +11,8 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
-from monitor.rules.governance import key_owner, unused_key
-from monitor.rules.inventory import dormant_key_rule, new_entity_rule
+from monitor.rules.governance import key_owner
+from monitor.rules.inventory import dormant_key_rule, new_entity_rule, unused_key
 
 NOW = datetime(2026, 12, 17, 10, 20, tzinfo=UTC)
 NEW_PARAMS: dict[str, Any] = {"window": "24h"}
@@ -299,6 +299,31 @@ def test_a_key_with_no_status_counts_as_active(db) -> None:
         )
 
     assert _unused(db) == ["openai:key_a"]
+
+
+def test_a_key_with_no_creation_time_is_dated_by_its_first_usage(db) -> None:
+    # key_a has no created_at and was first listed an hour ago, but its usage
+    # 20 days ago shows it is older than fourteen days (ADR-0007).
+    _usage(db, "key_a", NOW - timedelta(days=20), provider="openai", model="gpt-4o-mini")
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO key_inventory (provider, snapshot_date, api_key_id, owner, "
+                "fetched_at) VALUES ('openai', :day, 'key_a', 'user_01', :fetched)"
+            ),
+            {"day": NOW.date(), "fetched": NOW - timedelta(hours=1)},
+        )
+
+    assert _unused(db) == ["openai:key_a"]
+
+
+def test_the_unused_finding_names_a_window_shorter_than_a_day(db) -> None:
+    _usage(db, "key_busy", NOW - timedelta(days=2))
+    _listed_today(db, "key_a")
+
+    with db.connect() as conn:
+        (finding,) = unused_key(conn, {"unused_after": "12h"}, NOW)
+    assert "no usage for at least 12h; never used" in finding.detail
 
 
 def test_no_key_is_unused_before_fourteen_days_of_usage_are_stored(db) -> None:

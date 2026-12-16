@@ -7,8 +7,8 @@ ADR-0003):
 - engine: applies one evaluation of a rule to its alerts in alert_event.
 - lifecycle: the pure state machine, pending -> firing -> resolved.
 - notify: notice text and the console and Slack sinks.
-- governance: the key naming, key owner and unused key rules (#41, ADR-0007).
-- inventory: the new entity and dormant key rules (#41, ADR-0007).
+- governance: the key naming and key owner rules (#39, #41, ADR-0007).
+- inventory: the new entity, dormant key and unused key rules (#41, ADR-0007).
 - anomaly: the per-key usage anomaly rule (#40, ADR-0006).
 
 Older rule functions not yet on the engine, and the tickets that move them:
