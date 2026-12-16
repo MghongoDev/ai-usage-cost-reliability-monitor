@@ -42,7 +42,6 @@ from monitor.rules.registry import RULE_TYPES
 
 app = typer.Typer(help="Monitor CLI: collect usage, run probes, evaluate rules.")
 
-DEFAULT_MODEL = "claude-haiku-5-5"
 COLLECT_WINDOW_DAYS = 1
 
 PROVIDERS = ("anthropic", "openai")
@@ -115,16 +114,17 @@ def _collect_provider(conn: SAConnection, provider: str, days: int) -> None:
 def probe() -> None:
     """Run canary probes against each provider and store the results."""
     with _database_engine().begin() as conn:
+        s = config.settings
         jobs = (
-            ("anthropic", config.settings.anthropic_base_url),
-            ("openai", config.settings.openai_base_url),
+            ("anthropic", s.anthropic_base_url, s.anthropic_probe_key, s.anthropic_probe_model),
+            ("openai", s.openai_base_url, s.openai_probe_key, s.openai_probe_model),
         )
-        for provider, base_url in jobs:
-            api_key = nonempty_or_default(getattr(config.settings, f"{provider}_admin_key"))
+        for provider, base_url, probe_key, model in jobs:
             runner = probe_runner.ProbeRunner(
+                provider=provider,
                 base_url=base_url,
-                api_key=api_key,
-                model=DEFAULT_MODEL,
+                api_key=nonempty_or_default(probe_key),
+                model=model,
                 conn=conn,
             )
             result = runner.probe_once()

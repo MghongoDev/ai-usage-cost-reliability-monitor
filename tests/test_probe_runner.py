@@ -19,12 +19,13 @@ class TestProbeRunner:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(
                 200,
-                json={"input_tokens": 10, "output_tokens": 5},
+                json={"usage": {"input_tokens": 10, "output_tokens": 5}},
                 request=request,
             )
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -46,6 +47,7 @@ class TestProbeRunner:
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -64,6 +66,7 @@ class TestProbeRunner:
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -86,12 +89,13 @@ class TestProbeRunner:
                 return httpx.Response(500, request=request)
             return httpx.Response(
                 200,
-                json={"input_tokens": 10, "output_tokens": 5},
+                json={"usage": {"input_tokens": 10, "output_tokens": 5}},
                 request=request,
             )
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",

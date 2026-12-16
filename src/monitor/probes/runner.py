@@ -3,9 +3,16 @@
 Uses httpx directly (no SDK auto-retries), sends a tiny canned prompt to the
 cheapest suitable model, classifies the outcome, and stores it in probe_result
 with latency, status, and tokens. Any retry records the attempt count.
+
+The caller names the provider; the runner never guesses it from the URL, so
+a gateway or proxy URL works. Each provider's message path, auth headers and
+token field names live in PROVIDER_SHAPES.
+
+Issue: #37. ADR: 0005.
 """
 
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -18,11 +25,27 @@ CANNED_PROMPT = "Reply with the word 'ok'."
 MAX_TOKENS = 5  # small to minimize cost
 
 
+@dataclass(frozen=True)
+class ProviderShape:
+    """Where one provider's message API lives and how it reports tokens."""
+
+    message_path: str
+    input_field: str
+    output_field: str
+
+
+PROVIDER_SHAPES: dict[str, ProviderShape] = {
+    "anthropic": ProviderShape("/v1/messages", "input_tokens", "output_tokens"),
+    "openai": ProviderShape("/v1/chat/completions", "prompt_tokens", "completion_tokens"),
+}
+
+
 class ProbeRunner:
     """Runs canary probes against a provider's message endpoint."""
 
     def __init__(
         self,
+        provider: str,
         base_url: str,
         api_key: str,
         model: str,
@@ -31,6 +54,10 @@ class ProbeRunner:
         timeout: float = 30.0,
         conn: Connection | None = None,
     ) -> None:
+        if provider not in PROVIDER_SHAPES:
+            raise ValueError(f"provider must be one of {list(PROVIDER_SHAPES)}")
+        self.provider = provider
+        self.shape = PROVIDER_SHAPES[provider]
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -60,17 +87,16 @@ class ProbeRunner:
             try:
                 with self._client() as client:
                     resp = client.post(
-                        f"{self.base_url}{self._message_path()}",
+                        f"{self.base_url}{self.shape.message_path}",
                         headers=headers,
                         json=payload,
                         timeout=self.timeout,
                     )
                 last_status = resp.status_code
                 if 200 <= resp.status_code < 300:
-                    body = resp.json()
-                    usage = body.get("usage", body)
-                    input_tokens = usage.get("input_tokens")
-                    output_tokens = usage.get("output_tokens")
+                    usage = resp.json().get("usage", {})
+                    input_tokens = usage.get(self.shape.input_field)
+                    output_tokens = usage.get(self.shape.output_field)
                     break
             except httpx.TimeoutException:
                 last_error = "timeout"
@@ -83,7 +109,7 @@ class ProbeRunner:
         outcome = classify_outcome(last_status, last_error)
 
         result = {
-            "provider": self._provider(),
+            "provider": self.provider,
             "probed_at": "now()",
             "outcome": outcome,
             "latency_ms": latency_ms,
@@ -103,7 +129,7 @@ class ProbeRunner:
         return httpx.Client(transport=self._transport, timeout=self.timeout)
 
     def _auth_headers(self) -> dict[str, str]:
-        if self._provider() == "anthropic":
+        if self.provider == "anthropic":
             return {
                 "x-api-key": self.api_key,
                 "anthropic-version": "2023-06-01",
@@ -113,14 +139,6 @@ class ProbeRunner:
             "Authorization": f"Bearer {self.api_key}",
             "content-type": "application/json",
         }
-
-    def _message_path(self) -> str:
-        if self._provider() == "anthropic":
-            return "/v1/messages"
-        return "/v1/chat/completions"
-
-    def _provider(self) -> str:
-        return "anthropic" if "anthropic" in self.base_url else "openai"
 
     def _store(self, result: dict[str, Any]) -> None:
         assert self._conn is not None
