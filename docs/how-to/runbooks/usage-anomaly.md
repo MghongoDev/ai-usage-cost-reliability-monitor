@@ -7,7 +7,7 @@ Rule: `usage.anomaly` in `rules.yaml`. Severity: critical.
 One key used far more tokens in its last completed hour than it usually does
 in that hour of the week. The rule compares the hour with the same hour in
 each of the previous four weeks, using the median and the MAD (ADR-0006). The
-alert names the provider, the key, the tokens it used, the robust z-score and
+alert names the provider, the key, the tokens it used, the anomaly score and
 the baseline median.
 
 The alert fires after two evaluations in a row find the spike, about 30

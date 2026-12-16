@@ -104,7 +104,7 @@ def robust_z_rule(conn: Connection, params: dict[str, Any], now: datetime) -> li
                 subject=f"{provider}:{api_key_id}",
                 detail=(
                     f"Key {api_key_id} used {tokens} tokens in the hour from "
-                    f"{scored:%Y-%m-%d %H:%M} UTC, robust z {z:.1f} against a "
+                    f"{scored:%Y-%m-%d %H:%M} UTC, anomaly score {z:.1f} against a "
                     f"baseline median {median:g} tokens over {len(baseline)} weeks"
                 ),
                 provider=provider,
