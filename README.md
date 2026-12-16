@@ -47,7 +47,8 @@ for a working example.
   payload retention follow
   [ADR-0004](docs/adr/0004-provider-limits-retries-and-raw-payload-retention.md).
   Probe keys, the probe spend cap and the probe schedule follow
-  [ADR-0005](docs/adr/0005-probe-keys-spend-cap-and-schedule.md).
+  [ADR-0005](docs/adr/0005-probe-keys-spend-cap-and-schedule.md), and the usage
+  anomaly score follows [ADR-0006](docs/adr/0006-per-key-usage-anomaly-score.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `migrations/` — Alembic migrations for the database schema.
 - `rules.yaml` — the rules the `rules` command evaluates, each with its

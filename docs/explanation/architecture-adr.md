@@ -59,6 +59,16 @@ count as outages. Each provider is probed at most once an hour, after up to
 30 seconds of random wait. The cost is one availability point an hour per
 provider, so one failed probe moves the 1-hour window a long way.
 
+## ADR 0006: The per-key usage anomaly score
+
+- Source: `docs/adr/0006-per-key-usage-anomaly-score.md`
+
+The usage anomaly rule scores each key's last completed hour by its tokens,
+against the same hour in the previous four weeks, with the median and a
+floored MAD. A key needs three weeks of history before it is scored, and only
+rises alert. The cost is that a new key is not covered by this rule, and a
+key with a perfectly steady baseline needs a rise of about 26% to alert.
+
 ## Index
 
 | ADR | Decision |
@@ -68,6 +78,7 @@ provider, so one failed probe moves the 1-hour window a long way.
 | 0003 | Alert lifecycle: rules in YAML, state in alert_event, notices sent after commit |
 | 0004 | Collector request limits, retries and raw payload retention |
 | 0005 | Probe keys, the daily probe spend cap and the probe schedule |
+| 0006 | The per-key usage anomaly score |
 
 ## Related
 

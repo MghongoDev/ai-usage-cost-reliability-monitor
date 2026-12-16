@@ -40,6 +40,21 @@ last-used date. Do not call it a credential or a token.
 One row of time-bucketed usage, fixed by a start time and a width of 1 minute,
 1 hour, or 1 day.
 
+**Completed bucket**
+A bucket whose time has ended. The usage anomaly rule scores only the last
+completed hourly bucket, never the hour still filling (ADR-0006).
+
+**Baseline**
+The values a bucket is compared with. For the usage anomaly rule, a key's
+tokens in the same hour of the week in each of the previous four weeks. It
+never includes the bucket being scored (ADR-0006).
+
+**Anomaly score**
+How far a key's hourly tokens sit above its baseline, measured with the
+median and the MAD (median absolute deviation) instead of the mean and the
+standard deviation. The rule type that computes it is `robust_z`
+(ADR-0006).
+
 **Window**
 The time range one collector run re-fetches. Every run re-pulls the trailing
 two days.
