@@ -27,16 +27,40 @@ MAX_TOKENS = 5  # small to minimize cost
 
 @dataclass(frozen=True)
 class ProviderShape:
-    """Where one provider's message API lives and how it reports tokens."""
+    """Where one provider's message API lives, how it authenticates, and how
+    it reports tokens. *auth_header* names the header that carries the key;
+    *auth_prefix* goes before the key in it."""
 
     message_path: str
     input_field: str
     output_field: str
+    auth_header: str
+    auth_prefix: str = ""
+    extra_headers: tuple[tuple[str, str], ...] = ()
+
+    def headers(self, api_key: str) -> dict[str, str]:
+        return {
+            self.auth_header: f"{self.auth_prefix}{api_key}",
+            **dict(self.extra_headers),
+            "content-type": "application/json",
+        }
 
 
 PROVIDER_SHAPES: dict[str, ProviderShape] = {
-    "anthropic": ProviderShape("/v1/messages", "input_tokens", "output_tokens"),
-    "openai": ProviderShape("/v1/chat/completions", "prompt_tokens", "completion_tokens"),
+    "anthropic": ProviderShape(
+        "/v1/messages",
+        "input_tokens",
+        "output_tokens",
+        auth_header="x-api-key",
+        extra_headers=(("anthropic-version", "2023-06-01"),),
+    ),
+    "openai": ProviderShape(
+        "/v1/chat/completions",
+        "prompt_tokens",
+        "completion_tokens",
+        auth_header="Authorization",
+        auth_prefix="Bearer ",
+    ),
 }
 
 
@@ -68,7 +92,7 @@ class ProbeRunner:
 
     def probe_once(self) -> dict[str, Any]:
         """Send one probe, classify the outcome, and store it."""
-        headers = self._auth_headers()
+        headers = self.shape.headers(self.api_key)
         payload = {
             "model": self.model,
             "max_tokens": MAX_TOKENS,
@@ -127,18 +151,6 @@ class ProbeRunner:
 
     def _client(self) -> httpx.Client:
         return httpx.Client(transport=self._transport, timeout=self.timeout)
-
-    def _auth_headers(self) -> dict[str, str]:
-        if self.provider == "anthropic":
-            return {
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            }
-        return {
-            "Authorization": f"Bearer {self.api_key}",
-            "content-type": "application/json",
-        }
 
     def _store(self, result: dict[str, Any]) -> None:
         assert self._conn is not None
