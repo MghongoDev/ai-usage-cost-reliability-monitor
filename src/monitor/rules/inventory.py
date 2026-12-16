@@ -1,4 +1,4 @@
-"""Inventory rules: new keys and models (issue #41, ADR-0007).
+"""Inventory rules: new keys and models, and dormant keys (issue #41, ADR-0007).
 
 A key is seen when it has a key inventory row (at its fetch time) or an
 hourly usage row (at its bucket start); a model is seen when it has an hourly
@@ -6,6 +6,11 @@ usage row. A key or model is new when its first sighting, over the whole of
 history, falls within the last `window`. The provider must also have data
 from before the window: on an empty database the first collection sees every
 key at once, and none of them is new.
+
+A key is dormant when its earliest hourly usage in the last `window` comes
+after at least `dormant_after` with no usage, and the key was seen before
+that quiet stretch began. A key never used since it was first listed counts
+as quiet from its first sighting.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from monitor.rules.config import parse_duration
 from monitor.rules.engine import Finding
 
 DEFAULT_WINDOW = "24h"
+DEFAULT_DORMANT_AFTER = "14d"
 
 _FIRST_SEEN = """
 WITH key_rows AS (
@@ -71,7 +77,7 @@ def new_entity_rule(conn: Connection, params: dict[str, Any], now: datetime) -> 
                 subject=f"{row.kind}:{row.provider}:{row.id}",
                 detail=(
                     f"{'Key' if is_key else 'Model'} {row.id} on {row.provider} was first "
-                    f"seen at {row.first_seen.astimezone(now.tzinfo):%Y-%m-%d %H:%M} UTC"
+                    f"seen at {_utc(row.first_seen, now)}"
                 ),
                 provider=row.provider,
                 scope_id=row.scope_id,
@@ -80,3 +86,68 @@ def new_entity_rule(conn: Connection, params: dict[str, Any], now: datetime) -> 
             )
         )
     return findings
+
+
+_WOKEN = """
+WITH woken AS (
+    SELECT provider, api_key_id, min(bucket_start) AS woke, min(scope_id) AS scope_id
+    FROM usage_fact
+    WHERE bucket_width = '1h'
+      AND api_key_id IS NOT NULL
+      AND bucket_start >= :since
+      AND bucket_start <= :now
+    GROUP BY provider, api_key_id
+)
+SELECT w.provider, w.api_key_id, w.woke, w.scope_id,
+       (SELECT max(u.bucket_start) FROM usage_fact u
+        WHERE u.provider = w.provider AND u.api_key_id = w.api_key_id
+          AND u.bucket_width = '1h' AND u.bucket_start < w.woke) AS last_used,
+       least(
+           (SELECT min(k.fetched_at) FROM key_inventory k
+            WHERE k.provider = w.provider AND k.api_key_id = w.api_key_id),
+           (SELECT min(u.bucket_start) FROM usage_fact u
+            WHERE u.provider = w.provider AND u.api_key_id = w.api_key_id
+              AND u.bucket_width = '1h')
+       ) AS first_seen
+FROM woken w
+ORDER BY w.provider, w.api_key_id
+"""
+
+
+def dormant_key_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
+    """One finding per key used within `window` after `dormant_after` unused."""
+    since = now - parse_duration(str(params.get("window", DEFAULT_WINDOW)))
+    quiet = parse_duration(str(params.get("dormant_after", DEFAULT_DORMANT_AFTER)))
+    rows = conn.execute(text(_WOKEN), {"since": since, "now": now}).fetchall()
+
+    findings = []
+    for row in rows:
+        quiet_from = row.woke - quiet
+        if row.first_seen > quiet_from:
+            continue
+        if row.last_used is not None and row.last_used >= quiet_from:
+            continue
+        before = (
+            f"its first use since {_utc(row.last_used, now)}"
+            if row.last_used is not None
+            else f"its first use since it was first seen at {_utc(row.first_seen, now)}"
+        )
+        findings.append(
+            Finding(
+                subject=f"{row.provider}:{row.api_key_id}",
+                detail=(
+                    f"Key {row.api_key_id} on {row.provider} was used at "
+                    f"{_utc(row.woke, now)}, {before}"
+                ),
+                provider=row.provider,
+                scope_id=row.scope_id,
+                api_key_id=row.api_key_id,
+                amount="1 key",
+            )
+        )
+    return findings
+
+
+def _utc(moment: datetime, now: datetime) -> str:
+    """Format a database time in the time zone of *now*, which is UTC."""
+    return f"{moment.astimezone(now.tzinfo):%Y-%m-%d %H:%M} UTC"

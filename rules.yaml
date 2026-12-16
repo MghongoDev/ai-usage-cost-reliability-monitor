@@ -47,3 +47,17 @@ rules:
     cooldown: 1h
     reminder_interval: 24h
     runbook: new-entity.md
+
+  # A key stays a finding until the hour it woke leaves `window`.
+  - id: inventory.dormant_key
+    type: dormant_key
+    severity: warning
+    summary: A key with no usage for two weeks was used again
+    params:
+      window: 24h
+      dormant_after: 14d
+    for_evaluations: 1
+    resolve_after: 1
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: dormant-key.md

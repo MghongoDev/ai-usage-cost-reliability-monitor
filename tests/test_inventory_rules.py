@@ -11,10 +11,11 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
-from monitor.rules.inventory import new_entity_rule
+from monitor.rules.inventory import dormant_key_rule, new_entity_rule
 
 NOW = datetime(2026, 12, 17, 10, 20, tzinfo=UTC)
 NEW_PARAMS: dict[str, Any] = {"window": "24h"}
+DORMANT_PARAMS: dict[str, Any] = {"window": "24h", "dormant_after": "14d"}
 
 
 @pytest.fixture()
@@ -146,3 +147,59 @@ def test_the_finding_names_when_the_key_was_first_seen(db) -> None:
     assert finding.api_key_id == "key_new"
     assert finding.provider == "anthropic"
     assert finding.detail == "Key key_new on anthropic was first seen at 2026-12-17 07:00 UTC"
+
+
+def _dormant(db) -> list[str]:
+    with db.connect() as conn:
+        return [f.subject for f in dormant_key_rule(conn, DORMANT_PARAMS, NOW)]
+
+
+def test_a_key_used_again_after_twenty_quiet_days_is_dormant(db) -> None:
+    _usage(db, "key_a", NOW - timedelta(days=20))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == ["anthropic:key_a"]
+
+
+def test_a_key_used_five_days_ago_is_not_dormant(db) -> None:
+    _usage(db, "key_a", NOW - timedelta(days=5))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == []
+
+
+def test_a_key_listed_for_twenty_days_and_first_used_now_is_dormant(db) -> None:
+    _inventory(db, "key_a", NOW - timedelta(days=20))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == ["anthropic:key_a"]
+
+
+def test_a_new_key_is_not_dormant(db) -> None:
+    _inventory(db, "key_a", NOW - timedelta(days=3))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == []
+
+
+def test_a_key_that_woke_before_the_window_is_no_longer_dormant(db) -> None:
+    # key_a woke 30 hours ago; its use 3 hours ago follows that, so the
+    # alert clears once the waking hour leaves the window.
+    _usage(db, "key_a", NOW - timedelta(days=20))
+    _usage(db, "key_a", NOW - timedelta(hours=30))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == []
+
+
+def test_the_dormant_finding_names_the_last_use_before_the_gap(db) -> None:
+    _usage(db, "key_a", datetime(2026, 11, 27, 9, 0, tzinfo=UTC))
+    _usage(db, "key_a", datetime(2026, 12, 17, 7, 0, tzinfo=UTC))
+
+    with db.connect() as conn:
+        (finding,) = dormant_key_rule(conn, DORMANT_PARAMS, NOW)
+    assert finding.api_key_id == "key_a"
+    assert finding.detail == (
+        "Key key_a on anthropic was used at 2026-12-17 07:00 UTC, "
+        "its first use since 2026-11-27 09:00 UTC"
+    )

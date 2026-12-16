@@ -74,3 +74,16 @@ def test_a_new_key_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
         ("inventory.new_entity:key:anthropic:key_new", "firing")
     ]
     assert output.count("FIRING") == 1
+
+
+def test_a_dormant_key_used_again_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    _usage(db, "key_a", START - timedelta(days=20))
+    _usage(db, "key_a", START - timedelta(hours=2))
+    _usage(db, "key_a", START + timedelta(hours=1))
+
+    output = _run_every_15_minutes(monkeypatch)
+
+    assert _alerts(db, "inventory.dormant_key") == [
+        ("inventory.dormant_key:anthropic:key_a", "firing")
+    ]
+    assert output.count("FIRING") == 1
