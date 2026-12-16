@@ -134,6 +134,16 @@ def test_nothing_is_new_when_the_provider_has_no_data_before_the_window(db) -> N
     assert _new(db) == []
 
 
+def test_a_creation_time_does_not_count_as_older_provider_data(db) -> None:
+    # The first collection on an empty database lists a key the provider
+    # created months ago. Its creation time is not data the monitor stored,
+    # so the model in its first usage row is not new.
+    _inventory(db, "key_a", NOW - timedelta(hours=2), created=NOW - timedelta(days=90))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _new(db) == []
+
+
 def test_a_model_first_used_within_the_window_is_new(db) -> None:
     _usage(db, "key_a", NOW - timedelta(days=10), model="claude-haiku-5-5")
     _usage(db, "key_a", NOW - timedelta(hours=2), model="claude-opus-5-5")

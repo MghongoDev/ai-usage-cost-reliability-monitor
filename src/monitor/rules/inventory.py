@@ -6,8 +6,9 @@ hourly usage row. Creation time counts because a backfill writes usage but
 no inventory, so the first fetch after it lists keys that are months old.
 
 A key or model is new when its first sighting, over the whole of history,
-falls within the last `window`. The provider must also have data
-from before the window: on an empty database the first collection sees every
+falls within the last `window`. The monitor must also have stored data for
+the provider (an inventory fetch or a usage row, not a creation time) from
+before the window: on an empty database the first collection sees every
 key at once, and none of them is new.
 
 A key is dormant when its earliest hourly usage in the last `window` comes
@@ -56,8 +57,13 @@ entities AS (
     GROUP BY provider, model
 ),
 providers AS (
-    SELECT provider, min(first_seen) AS first_seen
-    FROM entities
+    -- When the monitor started watching: stored data only, not creation times.
+    SELECT provider, min(at) AS first_seen
+    FROM (
+        SELECT provider, fetched_at AS at FROM key_inventory
+        UNION ALL
+        SELECT provider, bucket_start FROM usage_fact WHERE bucket_width = '1h'
+    ) stored
     GROUP BY provider
 )
 SELECT e.kind, e.provider, e.id, e.first_seen, e.scope_id
