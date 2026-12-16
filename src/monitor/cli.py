@@ -71,7 +71,7 @@ def _utcnow() -> datetime:
 
 
 def nonempty_or_default(key: str) -> str:
-    """Return a usable admin key: the supplied key, or a default if empty."""
+    """Return a usable admin or probe key: the supplied key, or a default if empty."""
     return key or "monitor"
 
 
