@@ -116,6 +116,15 @@ def test_a_key_first_seen_in_the_inventory_is_new(db) -> None:
     assert _new(db) == ["key:anthropic:key_new"]
 
 
+def test_a_key_created_long_ago_is_not_new_when_first_listed(db) -> None:
+    # A backfill writes usage only, so the first inventory fetch lists keys
+    # the monitor never saw. created_at shows they are months old.
+    _usage(db, "key_old", NOW - timedelta(days=10))
+    _inventory(db, "key_a", NOW - timedelta(hours=2), created=NOW - timedelta(days=90))
+
+    assert _new(db) == []
+
+
 def test_nothing_is_new_when_the_provider_has_no_data_before_the_window(db) -> None:
     # The first collection on an empty database sees every key at once.
     _inventory(db, "key_a", NOW - timedelta(hours=2))
@@ -175,6 +184,23 @@ def test_a_key_listed_for_twenty_days_and_first_used_now_is_dormant(db) -> None:
     _usage(db, "key_a", NOW - timedelta(hours=3))
 
     assert _dormant(db) == ["anthropic:key_a"]
+
+
+def test_a_long_created_key_first_used_now_is_dormant_given_usage_history(db) -> None:
+    _usage(db, "key_busy", NOW - timedelta(days=20))
+    _inventory(db, "key_a", NOW - timedelta(hours=5), created=NOW - timedelta(days=90))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == ["anthropic:key_a"]
+
+
+def test_no_key_is_dormant_without_enough_stored_usage(db) -> None:
+    # Five days of usage cannot show a fourteen-day gap.
+    _usage(db, "key_busy", NOW - timedelta(days=5))
+    _inventory(db, "key_a", NOW - timedelta(hours=5), created=NOW - timedelta(days=90))
+    _usage(db, "key_a", NOW - timedelta(hours=3))
+
+    assert _dormant(db) == []
 
 
 def test_a_new_key_is_not_dormant(db) -> None:

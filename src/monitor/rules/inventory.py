@@ -1,16 +1,21 @@
 """Inventory rules: new keys and models, and dormant keys (issue #41, ADR-0007).
 
-A key is seen when it has a key inventory row (at its fetch time) or an
-hourly usage row (at its bucket start); a model is seen when it has an hourly
-usage row. A key or model is new when its first sighting, over the whole of
-history, falls within the last `window`. The provider must also have data
+A key is seen at the earliest of its provider creation time, its first key
+inventory fetch and its first hourly usage row; a model is seen at its first
+hourly usage row. Creation time counts because a backfill writes usage but
+no inventory, so the first fetch after it lists keys that are months old.
+
+A key or model is new when its first sighting, over the whole of history,
+falls within the last `window`. The provider must also have data
 from before the window: on an empty database the first collection sees every
 key at once, and none of them is new.
 
 A key is dormant when its earliest hourly usage in the last `window` comes
 after at least `dormant_after` with no usage, and the key was seen before
-that quiet stretch began. A key never used since it was first listed counts
-as quiet from its first sighting.
+that quiet stretch began. A key never used since it was first seen counts
+as quiet from then. The provider must have been watched, through inventory
+fetches or usage rows, since the quiet stretch began: without that, the
+monitor cannot tell a quiet key from one it was not watching.
 """
 
 from __future__ import annotations
@@ -28,7 +33,8 @@ DEFAULT_DORMANT_AFTER = "14d"
 
 _FIRST_SEEN = """
 WITH key_rows AS (
-    SELECT provider, api_key_id AS id, min(fetched_at) AS first_seen,
+    SELECT provider, api_key_id AS id,
+           least(min(fetched_at), min(created_at)) AS first_seen,
            min(scope_id) AS scope_id
     FROM key_inventory
     GROUP BY provider, api_key_id
@@ -103,12 +109,17 @@ SELECT w.provider, w.api_key_id, w.woke, w.scope_id,
         WHERE u.provider = w.provider AND u.api_key_id = w.api_key_id
           AND u.bucket_width = '1h' AND u.bucket_start < w.woke) AS last_used,
        least(
-           (SELECT min(k.fetched_at) FROM key_inventory k
+           (SELECT least(min(k.fetched_at), min(k.created_at)) FROM key_inventory k
             WHERE k.provider = w.provider AND k.api_key_id = w.api_key_id),
            (SELECT min(u.bucket_start) FROM usage_fact u
             WHERE u.provider = w.provider AND u.api_key_id = w.api_key_id
               AND u.bucket_width = '1h')
-       ) AS first_seen
+       ) AS first_seen,
+       least(
+           (SELECT min(k.fetched_at) FROM key_inventory k WHERE k.provider = w.provider),
+           (SELECT min(u.bucket_start) FROM usage_fact u
+            WHERE u.provider = w.provider AND u.bucket_width = '1h')
+       ) AS watched_since
 FROM woken w
 ORDER BY w.provider, w.api_key_id
 """
@@ -123,7 +134,7 @@ def dormant_key_rule(conn: Connection, params: dict[str, Any], now: datetime) ->
     findings = []
     for row in rows:
         quiet_from = row.woke - quiet
-        if row.first_seen > quiet_from:
+        if row.first_seen > quiet_from or row.watched_since > quiet_from:
             continue
         if row.last_used is not None and row.last_used >= quiet_from:
             continue
