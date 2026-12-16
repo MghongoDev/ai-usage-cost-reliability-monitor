@@ -4,7 +4,9 @@ Each evaluation scores every key's last completed hourly bucket, never the
 hour still filling. A key's volume is its total tokens in the hour, summed
 over models and scopes, so Anthropic rows with no request count are scored.
 The baseline is the same hour of week in each of the previous weeks; it never
-includes the bucket being scored. The score uses the median and MAD, so one
+includes the bucket being scored. Providers store no row for an idle hour, so
+a baseline hour with no row counts as 0 tokens, unless it comes before the
+key's first row. The score uses the median and MAD, so one
 past spike in the baseline does not hide the next one.
 
 A key is a finding when its hour has at least `min_tokens` tokens and scores
@@ -57,6 +59,38 @@ def last_completed_hour(now: datetime) -> datetime:
     return now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
 
 
+def _first_seen(conn: Connection, keys: list[tuple[str, str]]) -> dict[tuple[str, str], datetime]:
+    """The start of each key's earliest usage row, at any bucket width."""
+    if not keys:
+        return {}
+    rows = conn.execute(
+        text(
+            """
+            SELECT provider, api_key_id, min(bucket_start) AS first_seen
+            FROM usage_fact
+            WHERE (provider, api_key_id) IN (
+                SELECT * FROM unnest(CAST(:providers AS text[]), CAST(:keys AS text[]))
+            )
+            GROUP BY provider, api_key_id
+            """
+        ),
+        {"providers": [p for p, _ in keys], "keys": [k for _, k in keys]},
+    ).fetchall()
+    return {(r.provider, r.api_key_id): r.first_seen for r in rows}
+
+
+def _baseline(
+    stored: dict[datetime, float], hours: list[datetime], first_seen: datetime
+) -> list[float]:
+    """A key's tokens in each baseline hour since it was first seen.
+
+    Providers store no row for an idle hour, so a baseline hour with no row
+    counts as 0 tokens once the key has been seen. Hours before the key's
+    first row are not baseline points (ADR-0006).
+    """
+    return [stored.get(hour, 0.0) for hour in hours if hour >= first_seen]
+
+
 def robust_z_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
     """One finding per key whose last completed hour is an upward anomaly."""
     threshold = float(params.get("threshold", DEFAULT_THRESHOLD))
@@ -82,19 +116,21 @@ def robust_z_rule(conn: Connection, params: dict[str, Any], now: datetime) -> li
     ).fetchall()
 
     current: dict[tuple[str, str], tuple[int, str | None]] = {}
-    baselines: dict[tuple[str, str], list[float]] = defaultdict(list)
+    stored: dict[tuple[str, str], dict[datetime, float]] = defaultdict(dict)
     for row in rows:
         key = (row.provider, row.api_key_id)
         if row.bucket_start == scored:
             current[key] = (int(row.tokens), row.scope_id)
         else:
-            baselines[key].append(float(row.tokens))
+            stored[key][row.bucket_start] = float(row.tokens)
+    first_seen = _first_seen(conn, [k for k, (t, _) in current.items() if t >= min_tokens])
 
     findings = []
     for (provider, api_key_id), (tokens, scope_id) in sorted(current.items()):
         if tokens < min_tokens:
             continue
-        baseline = baselines[(provider, api_key_id)]
+        key = (provider, api_key_id)
+        baseline = _baseline(stored[key], hours[1:], first_seen[key])
         z = robust_z(tokens, baseline)
         if z is None or z < threshold:
             continue

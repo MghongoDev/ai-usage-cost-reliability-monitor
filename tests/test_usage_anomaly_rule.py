@@ -144,3 +144,25 @@ def test_keys_with_the_same_id_at_two_providers_are_separate(db) -> None:
     _usage(db, "key_a", SCORED, 50_000, provider="openai", model="gpt-4o-mini")
 
     assert _subjects(db) == ["openai:key_a"]
+
+
+def test_a_usually_idle_key_that_spikes_is_scored(db) -> None:
+    # Idle hours store no row. key_a was first seen five weeks ago, so each
+    # of the four baseline hours with no row counts as 0 tokens: baseline
+    # 0, 0, 0, 0, MAD floored to 1, and 50,000 tokens scores far above 3.5.
+    _usage(db, "key_a", SCORED - timedelta(weeks=5, hours=3), 2_000)
+    _usage(db, "key_a", SCORED, 50_000)
+
+    with db.connect() as conn:
+        (finding,) = robust_z_rule(conn, PARAMS, NOW)
+    assert finding.subject == "anthropic:key_a"
+    assert "baseline median 0 tokens over 4 weeks" in finding.detail
+
+
+def test_weeks_before_a_key_was_first_seen_are_not_baseline_points(db) -> None:
+    # key_a's first row is two weeks ago, at 09:00. Weeks 3 and 4 predate it,
+    # so the baseline has two points, too few to score.
+    _usage(db, "key_a", SCORED - timedelta(weeks=2), 500)
+    _usage(db, "key_a", SCORED, 50_000)
+
+    assert _subjects(db) == []
