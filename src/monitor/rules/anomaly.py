@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -55,8 +55,13 @@ def robust_z(value: float, baseline: list[float]) -> float | None:
 
 
 def last_completed_hour(now: datetime) -> datetime:
-    """The start of the last hourly bucket that ended at or before *now*."""
-    return now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    """The start of the last UTC hourly bucket that ended at or before *now*.
+
+    *now* is moved to UTC first, so a time zone with a half-hour offset cannot
+    shift the bucket boundary.
+    """
+    hour = now.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    return hour - timedelta(hours=1)
 
 
 def _first_seen(conn: Connection, keys: list[tuple[str, str]]) -> dict[tuple[str, str], datetime]:

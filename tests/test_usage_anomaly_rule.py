@@ -5,14 +5,14 @@ NOW is Thursday 2026-12-17 10:20 UTC, so the last completed hour starts at
 bucket is still filling and is never scored.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
-from monitor.rules.anomaly import robust_z_rule
+from monitor.rules.anomaly import last_completed_hour, robust_z_rule
 
 NOW = datetime(2026, 12, 17, 10, 20, tzinfo=UTC)
 SCORED = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
@@ -166,3 +166,10 @@ def test_weeks_before_a_key_was_first_seen_are_not_baseline_points(db) -> None:
     _usage(db, "key_a", SCORED, 50_000)
 
     assert _subjects(db) == []
+
+
+def test_the_scored_hour_is_a_utc_hour_whatever_the_time_zone_of_now() -> None:
+    # 15:50 in UTC+05:30 is 10:20 UTC, so the last completed hour starts at
+    # 09:00 UTC. Truncating in UTC+05:30 would give 08:30 UTC.
+    india = timezone(timedelta(hours=5, minutes=30))
+    assert last_completed_hour(datetime(2026, 12, 17, 15, 50, tzinfo=india)) == SCORED
