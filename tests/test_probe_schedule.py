@@ -1,4 +1,4 @@
-"""Probes run at a low, configured frequency with random jitter (#37).
+"""Probes run at a low, configured frequency with random jitter (#37, ADR-0005).
 
 The scheduler runs a cycle every 15 minutes. `probe` sends a provider's probe
 only when its last stored probe is at least PROBE_INTERVAL_MINUTES old, and

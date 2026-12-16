@@ -1,4 +1,4 @@
-"""The seed-prices command loads the researched prices into price_table (#37).
+"""The seed-prices command loads the researched prices into price_table (#37, ADR-0005).
 
 Probe spend is estimated from price_table, which nothing filled outside the
 tests. The command is idempotent: running it again leaves the same rows and

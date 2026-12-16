@@ -2,7 +2,7 @@
 
 Every test runs with the probe jitter sleep turned off, so a test that runs
 `probe` does not wait up to PROBE_JITTER_SECONDS. A test that checks the
-jitter patches `cli._sleep` itself (#37).
+jitter patches `cli._sleep` itself (#37, ADR-0005).
 """
 
 import pytest

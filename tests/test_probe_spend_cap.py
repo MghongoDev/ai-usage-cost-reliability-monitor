@@ -1,4 +1,4 @@
-"""Probes stop for the day once their estimated spend reaches the cap (#37).
+"""Probes stop for the day once their estimated spend reaches the cap (#37, ADR-0005).
 
 Today's probe spend is the tokens stored in probe_result since UTC midnight,
 priced from price_table. At or above PROBE_DAILY_CAP_USD, `probe` sends

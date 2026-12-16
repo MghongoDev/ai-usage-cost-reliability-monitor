@@ -1,4 +1,4 @@
-"""Probes use their own key and model from config, never an admin key (#37).
+"""Probes use their own key and model from config, never an admin key (#37, ADR-0005).
 
 The runner takes its provider as an argument rather than guessing it from
 the URL, reads each provider's token fields, and the `probe` command sends

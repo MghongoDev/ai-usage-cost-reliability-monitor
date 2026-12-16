@@ -1,4 +1,4 @@
-"""The simulator serves a message endpoint for each provider (#37).
+"""The simulator serves a message endpoint for each provider (#37, ADR-0005).
 
 Probes need a real response to measure. Each endpoint answers in its
 provider's shape, with token counts, requires its provider's auth header,
