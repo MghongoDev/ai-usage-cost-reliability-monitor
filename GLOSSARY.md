@@ -30,6 +30,27 @@ One row of time-bucketed usage, fixed by a start time and a width of 1 minute,
 The time range one collector run re-fetches. Every run re-pulls the trailing
 two days.
 
+**Window chunk**
+One piece of a window that is longer than the provider allows in a single
+request. The limit depends on the bucket width: 24 hours at 1m, 7 days at
+1h, 31 days at 1d, 180 days for OpenAI costs. See ADR-0004.
+
+**Page**
+One response in a paginated series. While `has_more` is true, the response's
+`next_page` token fetches the next page. Do not confuse it with a window
+chunk: one chunk can take several pages.
+
+**Raw payload**
+A provider response body stored as fetched, one row per page, so schema
+drift can be investigated later. `prune-raw` deletes them after the
+retention period (14 days by default; ADR-0004).
+
+**Unknown field**
+A field in a provider response that the normalizer does not recognize. Each
+collector run stores the count of them and logs a warning when it is above
+zero. A rising count means a provider has changed the shape of its
+responses.
+
 **Simulator**
 The FastAPI service that mimics both providers' admin and message endpoints and
 injects the scenarios. It is the system's data source whenever real admin keys
@@ -41,7 +62,7 @@ start, a duration, and ground truth. Do not call it a test case or a
 simulation.
 
 **Cycle**
-One full pass of collect, probe, and rule evaluation. Locally a cycle runs
+One full pass of collect, probe, rule evaluation, and raw payload pruning. Locally a cycle runs
 every 15 minutes under the scheduler; in the deployed instance a scheduled
 workflow triggers it.
 

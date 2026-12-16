@@ -43,7 +43,9 @@ for a working example.
 ## Architecture
 
 - `src/monitor/` — the monitor package: CLI, database, collectors, probes, rules,
-  and the HTTP control plane.
+  and the HTTP control plane. The collectors' retries, window chunks and raw
+  payload retention follow
+  [ADR-0004](docs/adr/0004-provider-limits-retries-and-raw-payload-retention.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `migrations/` — Alembic migrations for the database schema.
 - `rules.yaml` — the rules the `rules` command evaluates, each with its
@@ -52,9 +54,10 @@ for a working example.
   Alert runbooks are how-to guides, in `docs/how-to/runbooks/`.
 - `GLOSSARY.md` — domain vocabulary.
 
-The GitHub Actions scheduler runs `collect`, `probe`, and `rules` on a cron. A
-separate free Render service hosts Grafana and reads the control plane. The
-scheduler also pings a dead-man's switch when a cycle completes without error.
+The GitHub Actions scheduler runs `collect`, `probe`, `rules` and `prune-raw`
+on a cron. A separate free Render service hosts Grafana and reads the control
+plane. The scheduler also pings a dead-man's switch when a cycle completes
+without error.
 
 ## Configuration
 

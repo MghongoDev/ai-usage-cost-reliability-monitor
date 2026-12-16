@@ -1,9 +1,10 @@
 name: Pipeline
 
-# The scheduled cycle (ADR-0001): collect, probe, and evaluate rules, then
-# ping the dead-man's switch. Until the deployed database exists, the cycle
-# runs against a fresh Postgres service and a simulator started in the job,
-# so it proves the cycle runs end to end but keeps no history.
+# The scheduled cycle (ADR-0001): collect, probe, evaluate rules and prune old
+# raw payloads (ADR-0004), then ping the dead-man's switch. Until the deployed
+# database exists, the cycle runs against a fresh Postgres service and a
+# simulator started in the job, so it proves the cycle runs end to end but
+# keeps no history.
 
 on:
   schedule:
@@ -66,6 +67,8 @@ jobs:
         run: make probe
       - name: Evaluate rules
         run: make rules
+      - name: Prune old raw payloads
+        run: make prune-raw
       - name: Stop simulator
         if: always()
         run: if [ -f simulator.pid ]; then kill "$(cat simulator.pid)" || true; fi

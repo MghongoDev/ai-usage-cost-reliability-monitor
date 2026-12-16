@@ -45,7 +45,7 @@ def _openai_cost_response() -> httpx.Response:
         "/openai/v1/organization/costs",
         params={
             "start_time": 1729000000,
-            "end_time": 17290086400,
+            "end_time": 1729086400,
             "bucket_width": "1d",
             "group_by": ["project_id", "line_item"],
         },
@@ -91,7 +91,7 @@ class TestCostCollection:
             admin_key="test-key",
             transport=httpx.MockTransport(lambda r: _openai_cost_response()),
         )
-        rows = source.fetch_costs((1729000000, 17290086400))
+        rows = source.fetch_costs((1729000000, 1729086400))
         with db.begin() as conn:
             upsert_cost_rows(conn, rows)
             count = conn.execute(text("SELECT count(*) FROM cost_fact")).scalar_one()

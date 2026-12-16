@@ -13,6 +13,13 @@ from typing import Any
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from monitor.simulator.constants import BUCKET_LIMITS
+from monitor.simulator.paging import (
+    OPENAI_COST_PAGE_LIMITS,
+    USAGE_PAGE_LIMITS,
+    check_window,
+    page_size,
+    paginate,
+)
 
 openai_router = APIRouter()
 
@@ -28,6 +35,11 @@ def _auth(authorization: str | None = Header(None)) -> None:
 
 def _parse_ts(value: int) -> datetime:
     return datetime.fromtimestamp(value, tz=UTC)
+
+
+def _bucket_count(start: datetime, end: datetime, width: str) -> int:
+    seconds = {"1m": 60, "1h": 3600, "1d": 86400}[width]
+    return int((end - start).total_seconds() // seconds)
 
 
 def _activity_for(hour_utc: datetime) -> bool:
@@ -50,7 +62,7 @@ def usage_completions(
     bucket_width: str = Query("1h"),
     group_by: list[str] = Query(["project_id", "api_key_id", "model"]),
     page: str | None = Query(None),
-    limit: int = Query(24, le=168),
+    limit: int | None = Query(None),
     authorization: str | None = Header(None),
 ) -> dict[str, Any]:
     _auth(authorization)
@@ -59,6 +71,8 @@ def usage_completions(
 
     start = _parse_ts(start_time)
     end = _parse_ts(end_time) if end_time else start + timedelta(hours=1)
+    check_window(_bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
+    size = page_size(limit, bucket_width, USAGE_PAGE_LIMITS)
 
     step = {"1m": timedelta(minutes=1), "1h": timedelta(hours=1), "1d": timedelta(days=1)}[
         bucket_width
@@ -115,12 +129,7 @@ def usage_completions(
         )
         cursor = bucket_end
 
-    return {
-        "object": "page",
-        "data": buckets,
-        "has_more": False,
-        "next_page": None,
-    }
+    return {"object": "page", **paginate(buckets, size, page)}
 
 
 @openai_router.get("/v1/organization/costs")
@@ -130,7 +139,7 @@ def costs(
     bucket_width: str = Query("1d"),
     group_by: list[str] = Query(["project_id", "line_item"]),
     page: str | None = Query(None),
-    limit: int = Query(7, le=180),
+    limit: int | None = Query(None),
     authorization: str | None = Header(None),
 ) -> dict[str, Any]:
     _auth(authorization)
@@ -139,6 +148,8 @@ def costs(
 
     start = _parse_ts(start_time)
     end = _parse_ts(end_time) if end_time else start + timedelta(days=1)
+    check_window(_bucket_count(start, end, "1d"), "1d", OPENAI_COST_PAGE_LIMITS)
+    size = page_size(limit, "1d", OPENAI_COST_PAGE_LIMITS)
 
     buckets = []
     cursor = start
@@ -164,12 +175,7 @@ def costs(
         )
         cursor = bucket_end
 
-    return {
-        "object": "page",
-        "data": buckets,
-        "has_more": False,
-        "next_page": None,
-    }
+    return {"object": "page", **paginate(buckets, size, page)}
 
 
 @openai_router.get("/v1/organization/projects")

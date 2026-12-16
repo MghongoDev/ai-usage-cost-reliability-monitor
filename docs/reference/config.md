@@ -18,6 +18,7 @@ The monitor reads its settings from the environment, in
 | DASHBOARD_URL | `http://localhost:3000/d/overview` | Dashboard link in every alert notice. |
 | RUNBOOK_BASE_URL | the repository's `docs/how-to/runbooks/` on GitHub | Prefix for each rule's runbook link. |
 | HEALTHCHECKS_PING_URL | (empty) | Dead-man's switch ping URL. Defined but not yet wired to a sink. |
+| RAW_PAYLOAD_RETENTION_DAYS | 14 | Days to keep raw payloads. `monitor prune-raw` deletes older ones every cycle (ADR-0004). |
 | SEED | 42 | Simulator seed, so generated data is reproducible. |
 
 ## Environment file
@@ -40,6 +41,7 @@ The monitor reads its settings from the environment, in
   `SLACK_WEBHOOK_URL` is set, otherwise to the console. Every notice carries
   `DASHBOARD_URL` and the rule's runbook under `RUNBOOK_BASE_URL`.
 - `HEALTHCHECKS_PING_URL` is configured but not yet read by monitor code.
+- The `prune-raw` command reads `RAW_PAYLOAD_RETENTION_DAYS`.
 
 ## Related
 

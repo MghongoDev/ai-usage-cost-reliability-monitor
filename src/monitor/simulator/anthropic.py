@@ -13,6 +13,13 @@ from typing import Any
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from monitor.simulator.constants import BUCKET_LIMITS, VERSION
+from monitor.simulator.paging import (
+    ANTHROPIC_COST_PAGE_LIMITS,
+    USAGE_PAGE_LIMITS,
+    check_window,
+    page_size,
+    paginate,
+)
 
 anthropic_router = APIRouter()
 
@@ -63,7 +70,7 @@ def usage_report_messages(
     bucket_width: str = Query("1h"),
     group_by: list[str] = Query(["api_key_id", "model"]),
     page: str | None = Query(None),
-    limit: int = Query(24, le=168),
+    limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
 ) -> dict[str, Any]:
@@ -73,14 +80,8 @@ def usage_report_messages(
 
     start = _parse_ts(starting_at)
     end = _parse_ts(ending_at) if ending_at else start + timedelta(hours=1)
-    count = _bucket_count(start, end, bucket_width)
-    if count > BUCKET_LIMITS[bucket_width]:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"window exceeds the {bucket_width} bucket limit of {BUCKET_LIMITS[bucket_width]}"
-            ),
-        )
+    check_window(_bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
+    size = page_size(limit, bucket_width, USAGE_PAGE_LIMITS)
 
     step = {"1m": timedelta(minutes=1), "1h": timedelta(hours=1), "1d": timedelta(days=1)}[
         bucket_width
@@ -143,11 +144,7 @@ def usage_report_messages(
         )
         cursor = bucket_end
 
-    return {
-        "data": buckets,
-        "has_more": False,
-        "next_page": None,
-    }
+    return paginate(buckets, size, page)
 
 
 @anthropic_router.get("/v1/organizations/cost_report")
@@ -156,6 +153,8 @@ def cost_report(
     ending_at: str | None = Query(None),
     bucket_width: str = Query("1d"),
     group_by: list[str] = Query(["description"]),
+    page: str | None = Query(None),
+    limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
 ) -> dict[str, Any]:
@@ -165,6 +164,8 @@ def cost_report(
 
     start = _parse_ts(starting_at)
     end = _parse_ts(ending_at) if ending_at else start + timedelta(days=1)
+    check_window(_bucket_count(start, end, "1d"), "1d", ANTHROPIC_COST_PAGE_LIMITS)
+    size = page_size(limit, "1d", ANTHROPIC_COST_PAGE_LIMITS)
 
     buckets = []
     cursor = start
@@ -196,11 +197,7 @@ def cost_report(
         )
         cursor = bucket_end
 
-    return {
-        "data": buckets,
-        "has_more": False,
-        "next_page": None,
-    }
+    return paginate(buckets, size, page)
 
 
 @anthropic_router.get("/v1/organizations/api_keys")

@@ -1,26 +1,37 @@
 """The OpenAI collector: same UsageSource interface, OpenAI's shape.
 
 The design test: adding this provider required zero changes to the
-UsageSource interface. Only the auth header, endpoint path, and normalize
-function differ from Anthropic.
+UsageSource interface. Only the auth header, endpoint paths, timestamp format
+and normalize functions differ from Anthropic. Requests go through the shared
+read-only AdminClient (#36, ADR-0004); long windows are split into chunks and
+each request asks for the
+width's maximum page size, and any further pages are followed to the end.
+
+Issue: #36.
 """
 
-from datetime import datetime
 from typing import Any
 
 import httpx
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
-from monitor.collectors.anthropic import ReadOnlyTransport
-from monitor.collectors.constants import BUCKET_LIMITS
+from monitor.collectors.base import RawPage
+from monitor.collectors.http import AdminClient
+from monitor.collectors.normalize_cost import normalize_openai_costs
+from monitor.collectors.normalize_inventory import normalize_openai_keys_payload
 from monitor.collectors.normalize_openai import normalize_openai_usage
+from monitor.collectors.window import (
+    OPENAI_COST_LIMITS,
+    OPENAI_USAGE_LIMITS,
+    chunk_window,
+    to_datetime,
+)
 
 
 def to_unix_seconds(value: str | int) -> int:
     """OpenAI takes Unix seconds; accept those or an RFC 3339 string."""
     if isinstance(value, int):
         return value
-    return int(datetime.fromisoformat(value).timestamp())
+    return int(to_datetime(value).timestamp())
 
 
 class OpenAIUsageSource:
@@ -34,101 +45,68 @@ class OpenAIUsageSource:
     def __init__(
         self, base_url: str, admin_key: str, transport: httpx.BaseTransport | None = None
     ) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.admin_key = admin_key
-        self._transport = transport
-        self.last_raw_response: dict[str, Any] | None = None
-
-    def _client(self) -> httpx.Client:
-        return httpx.Client(
-            transport=self._transport or ReadOnlyTransport(),
-            headers={
-                "Authorization": f"Bearer {self.admin_key}",
-            },
-            timeout=30.0,
+        self.client = AdminClient(
+            base_url, {"Authorization": f"Bearer {admin_key}"}, transport=transport
         )
-
-    @retry(
-        retry=retry_if_exception_type(httpx.HTTPStatusError),
-        wait=wait_exponential_jitter(initial=1, max=60),
-        stop=stop_after_attempt(5),
-        reraise=True,
-    )
-    def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        with self._client() as client:
-            resp = client.get(f"{self.base_url}{path}", params=params)
-            resp.raise_for_status()
-            result: dict[str, Any] = resp.json()
-            self.last_raw_response = result
-            return result
+        self.raw_pages: list[RawPage] = []
 
     def fetch_usage(
         self, window: tuple[str | int, str | int], bucket_width: str = "1h"
     ) -> tuple[list[dict[str, Any]], int]:
-        """Fetch usage rows for [start, end), paginated via next_page."""
-        if bucket_width not in BUCKET_LIMITS:
-            raise ValueError(f"bucket_width must be one of {list(BUCKET_LIMITS)}")
-        start, end = (to_unix_seconds(t) for t in window)
-
-        all_rows: list[dict[str, Any]] = []
-        total_unknown = 0
-        page: str | None = None
-        while True:
-            params: dict[str, Any] = {
-                "start_time": start,
-                "end_time": end,
+        """Fetch usage rows for [start, end), chunked to the bucket-width limit."""
+        if bucket_width not in OPENAI_USAGE_LIMITS:
+            raise ValueError(f"bucket_width must be one of {list(OPENAI_USAGE_LIMITS)}")
+        self.raw_pages = []
+        rows: list[dict[str, Any]] = []
+        unknown = 0
+        start, end = (to_datetime(t) for t in window)
+        for chunk_start, chunk_end in chunk_window(start, end, bucket_width, OPENAI_USAGE_LIMITS):
+            params = {
+                "start_time": int(chunk_start.timestamp()),
+                "end_time": int(chunk_end.timestamp()),
                 "bucket_width": bucket_width,
+                "limit": OPENAI_USAGE_LIMITS[bucket_width],
                 "group_by": ["project_id", "api_key_id", "model"],
             }
-            if page:
-                params["page"] = page
-            payload = self._get("/v1/organization/usage/completions", params)
-            page_rows, unknown = normalize_openai_usage(payload, bucket_width=bucket_width)
-            all_rows.extend(page_rows)
-            total_unknown += unknown
-            if not payload.get("has_more"):
-                break
-            page = payload.get("next_page")
-            if not page:
-                break
-        return all_rows, total_unknown
+            for page_params, body in self.client.get_pages(self.usage_endpoint, params):
+                self.raw_pages.append(RawPage(self.usage_endpoint, page_params, body))
+                page_rows, page_unknown = normalize_openai_usage(body, bucket_width=bucket_width)
+                rows.extend(page_rows)
+                unknown += page_unknown
+        return rows, unknown
 
     def fetch_costs(self, window: tuple[str | int, str | int]) -> list[dict[str, Any]]:
-        """Fetch cost rows from the daily costs endpoint."""
-        from monitor.collectors.normalize_cost import normalize_openai_costs
-
-        start, end = (to_unix_seconds(t) for t in window)
-        payload = self._get(
-            "/v1/organization/costs",
-            params={
-                "start_time": start,
-                "end_time": end,
+        """Fetch daily cost rows for [start, end), chunked to the 180-day limit."""
+        rows: list[dict[str, Any]] = []
+        start, end = (to_datetime(t) for t in window)
+        for chunk_start, chunk_end in chunk_window(start, end, "1d", OPENAI_COST_LIMITS):
+            params = {
+                "start_time": int(chunk_start.timestamp()),
+                "end_time": int(chunk_end.timestamp()),
                 "bucket_width": "1d",
+                "limit": OPENAI_COST_LIMITS["1d"],
                 "group_by": ["project_id", "line_item"],
-            },
-        )
-        return normalize_openai_costs(payload)
+            }
+            for _, body in self.client.get_pages(self.cost_endpoint, params):
+                rows.extend(normalize_openai_costs(body))
+        return rows
 
     def list_keys(self) -> list[dict[str, Any]]:
         """Fetch key inventory: projects first, then keys per project."""
-        from monitor.collectors.normalize_inventory import (
-            normalize_openai_keys_payload,
-        )
-
-        all_rows: list[dict[str, Any]] = []
+        rows: list[dict[str, Any]] = []
         after: str | None = None
         while True:
             params: dict[str, Any] = {"limit": 100}
             if after:
                 params["after"] = after
-            projects_payload = self._get("/v1/organization/projects", params)
-            for project in projects_payload.get("data", []):
+            projects = self.client.get(self.keys_endpoint, params)
+            for project in projects.get("data", []):
                 project_id = project["id"]
-                keys_payload = self._get(f"/v1/organization/projects/{project_id}/api_keys", {})
-                all_rows.extend(normalize_openai_keys_payload(keys_payload, project_id=project_id))
-            if not projects_payload.get("has_more"):
+                keys = self.client.get(f"{self.keys_endpoint}/{project_id}/api_keys", {})
+                rows.extend(normalize_openai_keys_payload(keys, project_id=project_id))
+            if not projects.get("has_more"):
                 break
-            after = projects_payload.get("last_id")
+            after = projects.get("last_id")
             if not after:
                 break
-        return all_rows
+        return rows

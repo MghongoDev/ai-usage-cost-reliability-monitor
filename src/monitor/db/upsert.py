@@ -2,18 +2,23 @@
 
 Every run re-pulls the trailing window and upserts, so re-running produces
 identical row counts. Each run is recorded in collector_run (source, window,
-rows, success, error) and every raw payload is stored in raw_payload with a
-retention policy.
+rows, unknown response fields, success, error), and every page the run fetched
+is stored in raw_payload. prune_raw_payloads deletes pages older than the
+retention period (ADR-0004).
 
-Issue: #35. The source supplies its own provider and endpoint labels, so a run
-is never attributed to a different provider.
+Issues: #35, #36. The source supplies its own provider and endpoint labels, so
+a run is never attributed to a different provider.
 """
 
+import logging
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Connection, text
 
 from monitor.collectors.base import UsageSource
+
+logger = logging.getLogger(__name__)
 
 
 def upsert_usage_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
@@ -71,6 +76,23 @@ def record_raw_payload(
     )
 
 
+def log_unknown_fields(provider: str, count: int) -> None:
+    """Warn when a provider's responses carried fields the normalizer does not know."""
+    if count:
+        logger.warning(
+            "%s usage responses carried %d unknown fields; see raw_payload", provider, count
+        )
+
+
+def prune_raw_payloads(conn: Connection, now: datetime, retention_days: int) -> int:
+    """Delete raw payloads fetched more than *retention_days* before *now*. Returns the count."""
+    result = conn.execute(
+        text("DELETE FROM raw_payload WHERE fetched_at < :now - make_interval(days => :days)"),
+        {"now": now, "days": retention_days},
+    )
+    return result.rowcount
+
+
 def record_collector_run(
     conn: Connection,
     source: str,
@@ -79,6 +101,7 @@ def record_collector_run(
     rows_written: int,
     success: bool,
     error: str | None = None,
+    unknown_fields: int = 0,
 ) -> None:
     """Record a collector run. Accepts ISO strings or Unix-second integers."""
     from datetime import UTC, datetime
@@ -92,9 +115,13 @@ def record_collector_run(
         text(
             """
             INSERT INTO collector_run (
-                source, window_start, window_end, rows_written, success, error, finished_at
+                source, window_start, window_end, rows_written, unknown_fields,
+                success, error, finished_at
             )
-            VALUES (:source, :window_start, :window_end, :rows_written, :success, :error, now())
+            VALUES (
+                :source, :window_start, :window_end, :rows_written, :unknown_fields,
+                :success, :error, now()
+            )
             """
         ),
         {
@@ -102,6 +129,7 @@ def record_collector_run(
             "window_start": _to_ts(window_start),
             "window_end": _to_ts(window_end),
             "rows_written": rows_written,
+            "unknown_fields": unknown_fields,
             "success": success,
             "error": error,
         },
@@ -349,22 +377,24 @@ def run_collection(
     """
     start, end = window
     try:
-        rows, _ = source.fetch_usage(window, bucket_width=bucket_width)
+        rows, unknown = source.fetch_usage(window, bucket_width=bucket_width)
         upsert_usage_rows(conn, rows)
-        if hasattr(source, "last_raw_response") and source.last_raw_response is not None:
+        for page in source.raw_pages:
             record_raw_payload(
                 conn,
                 provider=source.provider,
-                endpoint=source.usage_endpoint,
-                params={"starting_at": start, "ending_at": end, "bucket_width": bucket_width},
-                body=source.last_raw_response,
+                endpoint=page.endpoint,
+                params=page.params,
+                body=page.body,
             )
+        log_unknown_fields(source.provider, unknown)
         record_collector_run(
             conn,
             source=f"{source.provider}.usage",
             window_start=start,
             window_end=end,
             rows_written=len(rows),
+            unknown_fields=unknown,
             success=True,
         )
         return len(rows)

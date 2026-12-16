@@ -1,6 +1,7 @@
 # Architecture decision records
 
-The ADRs below govern the deployment, the data flow and the alert lifecycle.
+The ADRs below govern the deployment, the data flow, the alert lifecycle and
+the collectors' requests to the providers.
 
 ## ADR 0001: GitHub Actions cron drives collection, Render serves Grafana
 
@@ -35,6 +36,18 @@ when to send a fire notice, a reminder or a resolve notice. Notices go out
 after the database commit, so a restart never resends one. The cost is that a
 crash between commit and send loses that notice.
 
+## ADR 0004: Collector request limits, retries and raw payload retention
+
+- Source: `docs/adr/0004-provider-limits-retries-and-raw-payload-retention.md`
+
+The collectors retry only 429, 5xx and network errors, waiting for
+Retry-After (capped at 60 seconds) or an exponential backoff with jitter.
+They split long windows to each provider's bucket limit, and each request
+asks for the largest page. `prune-raw` runs every cycle and deletes raw
+payloads older than 14 days. The cost is that a provider asking for a
+wait longer than 60 seconds sees the run fail, and the next cycle re-pulls
+the window.
+
 ## Index
 
 | ADR | Decision |
@@ -42,6 +55,7 @@ crash between commit and send loses that notice.
 | 0001 | GitHub Actions cron drives collection; Render serves Grafana |
 | 0002 | Deployment architecture: GitHub Actions scheduler + Render free services |
 | 0003 | Alert lifecycle: rules in YAML, state in alert_event, notices sent after commit |
+| 0004 | Collector request limits, retries and raw payload retention |
 
 ## Related
 

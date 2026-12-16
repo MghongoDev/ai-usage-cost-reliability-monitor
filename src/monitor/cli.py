@@ -4,6 +4,7 @@ Commands:
 - collect    Fetch usage / inventory / costs from a provider into the data store.
 - probe      Send canary probes to a provider and store the results.
 - rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
+- prune-raw  Delete raw payloads older than the retention period (#36, ADR-0004).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
 
@@ -25,6 +26,8 @@ import monitor.config as config
 from monitor.collectors import anthropic, openai
 from monitor.collectors.base import UsageSource
 from monitor.db.upsert import (
+    log_unknown_fields,
+    prune_raw_payloads,
     record_collector_run,
     run_collection,
     upsert_cost_rows,
@@ -199,6 +202,15 @@ def run(
     uvicorn.run(app, host=host, port=port)
 
 
+@app.command("prune-raw")
+def prune_raw() -> None:
+    """Delete raw payloads older than the retention period. Runs every cycle."""
+    days = config.settings.raw_payload_retention_days
+    with _database_engine().begin() as conn:
+        deleted = prune_raw_payloads(conn, _utcnow(), days)
+    typer.echo(f"[prune-raw] deleted {deleted} raw payloads older than {days} days")
+
+
 def _usage_source(provider: str) -> UsageSource:
     """Build a usage source for a provider (simulator or real API)."""
     if provider == "anthropic":
@@ -228,14 +240,16 @@ def backfill(
             window = (start.isoformat(), window_end.isoformat())
             for provider in PROVIDERS:
                 source = _usage_source(provider)
-                rows, _unknown = source.fetch_usage(window, bucket_width="1h")
+                rows, unknown = source.fetch_usage(window, bucket_width="1h")
                 upsert_usage_rows(conn, rows)
+                log_unknown_fields(provider, unknown)
                 record_collector_run(
                     conn,
                     source="backfill",
                     window_start=start.isoformat(),
                     window_end=window_end.isoformat(),
                     rows_written=len(rows),
+                    unknown_fields=unknown,
                     success=True,
                 )
         typer.echo(f"[backfill] wrote historical usage for the trailing {days} days")

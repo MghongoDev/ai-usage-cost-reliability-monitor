@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 import monitor.cli as cli
 from monitor.collectors.anthropic import AnthropicUsageSource
+from monitor.collectors.base import RawPage
 from monitor.collectors.openai import OpenAIUsageSource
 from monitor.config import settings
 from monitor.simulator.app import create_app
@@ -47,12 +48,13 @@ class FakeSource:
     ) -> None:
         self.provider = provider
         self.windows: list[tuple[tuple[str, str], str]] = []
-        self.last_raw_response: dict[str, Any] | None = {"data": []}
+        self.raw_pages: list[RawPage] = []
 
     def fetch_usage(
         self, window: tuple[str | int, str | int], bucket_width: str = "1h"
     ) -> tuple[list[dict[str, Any]], int]:
         self.windows.append((window, bucket_width))  # type: ignore[arg-type]
+        self.raw_pages = [RawPage(self.usage_endpoint, {}, {"data": []})]
         return (
             [
                 {
