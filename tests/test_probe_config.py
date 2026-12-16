@@ -24,10 +24,12 @@ def db(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(cli, "_engine", None)
     engine = create_engine(settings.database_url)
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE probe_result"))
+        conn.execute(text("TRUNCATE probe_result, probe_skip"))
+    # Probes skip an unpriced model, so load prices as make migrate does.
+    assert CliRunner().invoke(cli.app, ["seed-prices"]).exit_code == 0
     yield engine
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE probe_result"))
+        conn.execute(text("TRUNCATE probe_result, probe_skip"))
     engine.dispose()
 
 

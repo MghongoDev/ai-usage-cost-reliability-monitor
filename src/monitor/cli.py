@@ -37,6 +37,7 @@ from monitor.db.upsert import (
     upsert_price_rows,
     upsert_usage_rows,
 )
+from monitor.probes import budget as probe_budget
 from monitor.probes import runner as probe_runner
 from monitor.rules.config import load_rules
 from monitor.rules.engine import evaluate_rule
@@ -123,6 +124,15 @@ def probe() -> None:
             ("openai", s.openai_base_url, s.openai_probe_key, s.openai_probe_model),
         )
         for provider, base_url, probe_key, model in jobs:
+            now = _utcnow()
+            skip = probe_budget.check(conn, provider, model, now, s.probe_daily_cap_usd)
+            if skip is not None:
+                probe_budget.record_skip(conn, skip, now)
+                typer.echo(
+                    f"[probe] {provider}: skipped ({skip.reason}; "
+                    f"spent {skip.spent_usd} of {skip.cap_usd} USD today)"
+                )
+                continue
             runner = probe_runner.ProbeRunner(
                 provider=provider,
                 base_url=base_url,

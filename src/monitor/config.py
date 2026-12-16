@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     anthropic_probe_model: str = "claude-haiku-5-5"
     openai_probe_model: str = "gpt-4o-mini"
 
+    # Probes stop for the day once their estimated spend reaches this cap.
+    probe_daily_cap_usd: float = 0.50
+
     # Alerting. Empty means the console sink.
     slack_webhook_url: str = ""
 
