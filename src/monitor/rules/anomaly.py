@@ -125,22 +125,24 @@ def robust_z_rule(conn: Connection, params: dict[str, Any], now: datetime) -> li
         {"hours": hours},
     ).fetchall()
 
-    current: dict[tuple[str, str], tuple[int, str | None]] = {}
-    stored: dict[tuple[str, str], dict[datetime, float]] = defaultdict(dict)
+    # Per key: tokens in the scored hour, and tokens in each past hour that has
+    # a row. A key used in more than one scope reports the first scope id in
+    # sort order, for the alert to name.
+    scored_hour: dict[tuple[str, str], tuple[int, str | None]] = {}
+    past_hours: dict[tuple[str, str], dict[datetime, float]] = defaultdict(dict)
     for row in rows:
         key = (row.provider, row.api_key_id)
         if row.bucket_start == scored:
-            current[key] = (int(row.tokens), row.scope_id)
+            if row.tokens >= min_tokens:
+                scored_hour[key] = (int(row.tokens), row.scope_id)
         else:
-            stored[key][row.bucket_start] = float(row.tokens)
-    first_seen = _first_seen(conn, [k for k, (t, _) in current.items() if t >= min_tokens])
+            past_hours[key][row.bucket_start] = float(row.tokens)
+    first_seen = _first_seen(conn, list(scored_hour))
 
     findings = []
-    for (provider, api_key_id), (tokens, scope_id) in sorted(current.items()):
-        if tokens < min_tokens:
-            continue
-        key = (provider, api_key_id)
-        baseline = _baseline(stored[key], hours[1:], first_seen[key])
+    for key, (tokens, scope_id) in sorted(scored_hour.items()):
+        provider, api_key_id = key
+        baseline = _baseline(past_hours[key], hours[1:], first_seen[key])
         z = robust_z(tokens, baseline)
         if z is None or z < threshold:
             continue
