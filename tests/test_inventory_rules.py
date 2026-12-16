@@ -1,4 +1,4 @@
-"""Inventory rules: new entities, dormant keys, unused keys (#41, ADR-0007).
+"""Inventory and governance rules: new entities, dormant and unused keys (#41, ADR-0007).
 
 NOW is Thursday 2026-12-17 10:20 UTC. A key or model is seen when it has a
 key inventory row or an hourly usage row.
@@ -11,11 +11,13 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
+from monitor.rules.governance import unused_key
 from monitor.rules.inventory import dormant_key_rule, new_entity_rule
 
 NOW = datetime(2026, 12, 17, 10, 20, tzinfo=UTC)
 NEW_PARAMS: dict[str, Any] = {"window": "24h"}
 DORMANT_PARAMS: dict[str, Any] = {"window": "24h", "dormant_after": "14d"}
+UNUSED_PARAMS: dict[str, Any] = {"unused_after": "14d"}
 
 
 @pytest.fixture()
@@ -202,4 +204,92 @@ def test_the_dormant_finding_names_the_last_use_before_the_gap(db) -> None:
     assert finding.detail == (
         "Key key_a on anthropic was used at 2026-12-17 07:00 UTC, "
         "its first use since 2026-11-27 09:00 UTC"
+    )
+
+
+def _unused(db) -> list[str]:
+    with db.connect() as conn:
+        return [f.subject for f in unused_key(conn, UNUSED_PARAMS, NOW)]
+
+
+def _listed_today(db, key: str, created_days_ago: int = 30, **kw: Any) -> None:
+    created = NOW - timedelta(days=created_days_ago)
+    _inventory(db, key, NOW - timedelta(hours=1), created=created, **kw)
+
+
+def test_an_active_key_with_no_usage_for_fourteen_days_is_unused(db) -> None:
+    _usage(db, "key_busy", NOW - timedelta(days=20))
+    _listed_today(db, "key_a")
+
+    assert _unused(db) == ["anthropic:key_a"]
+
+
+def test_a_key_used_five_days_ago_is_not_unused(db) -> None:
+    _usage(db, "key_a", NOW - timedelta(days=20))
+    _usage(db, "key_a", NOW - timedelta(days=5))
+    _listed_today(db, "key_a")
+
+    assert _unused(db) == []
+
+
+def test_a_key_created_three_days_ago_is_not_unused(db) -> None:
+    _usage(db, "key_busy", NOW - timedelta(days=20))
+    _listed_today(db, "key_a", created_days_ago=3)
+
+    assert _unused(db) == []
+
+
+def test_an_inactive_key_is_not_unused(db) -> None:
+    _usage(db, "key_busy", NOW - timedelta(days=20))
+    _listed_today(db, "key_a", status="inactive")
+
+    assert _unused(db) == []
+
+
+def test_a_key_with_no_status_counts_as_active(db) -> None:
+    # OpenAI project keys carry no status field.
+    _usage(db, "key_busy", NOW - timedelta(days=20), provider="openai", model="gpt-4o-mini")
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO key_inventory (provider, snapshot_date, api_key_id, created_at, "
+                "fetched_at) VALUES ('openai', :day, 'key_a', :created, :fetched)"
+            ),
+            {
+                "day": NOW.date(),
+                "created": NOW - timedelta(days=30),
+                "fetched": NOW - timedelta(hours=1),
+            },
+        )
+
+    assert _unused(db) == ["openai:key_a"]
+
+
+def test_no_key_is_unused_before_fourteen_days_of_usage_are_stored(db) -> None:
+    # The monitor started five days ago, so it cannot tell a key unused for
+    # fourteen days from one it has not watched long enough.
+    _usage(db, "key_busy", NOW - timedelta(days=5))
+    _listed_today(db, "key_a")
+
+    assert _unused(db) == []
+
+
+def test_a_key_missing_from_the_latest_snapshot_is_not_unused(db) -> None:
+    _usage(db, "key_busy", NOW - timedelta(days=20))
+    _inventory(db, "key_gone", NOW - timedelta(days=2), created=NOW - timedelta(days=30))
+    _listed_today(db, "key_a", created_days_ago=3)
+
+    assert _unused(db) == []
+
+
+def test_the_unused_finding_names_the_last_use(db) -> None:
+    _usage(db, "key_a", datetime(2026, 11, 20, 9, 0, tzinfo=UTC))
+    _listed_today(db, "key_a")
+
+    with db.connect() as conn:
+        (finding,) = unused_key(conn, UNUSED_PARAMS, NOW)
+    assert finding.api_key_id == "key_a"
+    assert finding.detail == (
+        "Key key_a on anthropic has had no usage for at least 14 days; "
+        "last used 2026-11-20 09:00 UTC"
     )

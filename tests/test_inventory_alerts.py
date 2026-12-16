@@ -87,3 +87,24 @@ def test_a_dormant_key_used_again_is_one_alert(db, monkeypatch: pytest.MonkeyPat
         ("inventory.dormant_key:anthropic:key_a", "firing")
     ]
     assert output.count("FIRING") == 1
+
+
+def test_an_unused_key_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    _usage(db, "key_busy", START - timedelta(days=20))
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO key_inventory (provider, snapshot_date, api_key_id, name, status, "
+                "owner, created_at, fetched_at) VALUES ('anthropic', :day, 'key_idle', "
+                "'key_idle', 'active', 'user_01', :created, :fetched)"
+            ),
+            {"day": START.date(), "created": START - timedelta(days=30), "fetched": START},
+        )
+
+    output = _run_every_15_minutes(monkeypatch)
+
+    assert _alerts(db, "governance.unused_key") == [
+        ("governance.unused_key:anthropic:key_idle", "firing")
+    ]
+    # key_idle is also new to the inventory, so count only this rule's notice.
+    assert output.count("FIRING: An active key has had no usage") == 1

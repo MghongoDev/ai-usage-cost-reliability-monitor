@@ -61,3 +61,15 @@ rules:
     cooldown: 1h
     reminder_interval: 24h
     runbook: dormant-key.md
+
+  - id: governance.unused_key
+    type: unused_key
+    severity: warning
+    summary: An active key has had no usage for two weeks
+    params:
+      unused_after: 14d
+    for_evaluations: 2
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 7d
+    runbook: unused-key.md
