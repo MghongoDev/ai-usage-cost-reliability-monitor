@@ -52,8 +52,14 @@ ADR-0004 explains the retry and chunking rules.
 uv run monitor probe
 ```
 
-Sends one canary request per provider and persists the outcome, latency,
-and status code in `probe_result`. A probe failure is stored, not raised.
+Sends one canary request per provider with its probe key and stores the
+outcome, latency, status code and tokens in `probe_result`. A probe failure is
+stored, not raised.
+
+A provider probed less than `PROBE_INTERVAL_MINUTES` ago is not due; `probe`
+prints `not due` and sends nothing. When today's probe spend has reached
+`PROBE_DAILY_CAP_USD`, or the probe model has no price, `probe` prints
+`skipped` and writes a `probe_skip` row instead. See ADR-0005.
 
 ### rules
 
@@ -79,7 +85,8 @@ and prints how many it deleted. See ADR-0004.
 - `usage_fact` gains new buckets.
 - `collector_run` gains a row per provider, with its unknown field count.
 - `raw_payload` gains a row per page fetched and loses rows past retention.
-- `probe_result` gains a new row.
+- `probe_result` gains a row per provider that was due a probe.
+- `probe_skip` gains a row per probe the spend cap stopped.
 - `alert_event` gains or updates a row for each alert a rule raises.
 
 ## Read it back
