@@ -26,10 +26,12 @@ simulator a key has usage in about a quarter of its hours.
    is never scored. Earlier hours are not scored again.
 2. **Score each key by its tokens.** A key's volume is its input, cached
    input, cache creation and output tokens in the hour, summed over models
-   and scopes. Usage with no key is not scored.
+   and scopes. Usage with no key is not scored. A key used in more than one
+   scope is reported with the first scope id in sort order.
 3. **Baseline the same hour in the previous four weeks.** Each of those
    hours is a point: the key's tokens, or 0 when the hour has no row. An
-   hour before the key's first row, at any width, is not a point. With fewer
+   hour before the key's first hourly row is not a point. A daily row does
+   not count, because it starts at 00:00, before the key was used. With fewer
    than three points the key is not scored.
 4. **Floor the MAD.** The MAD is at least 5% of the baseline median, and at
    least one token. The score is `0.6745 * (tokens - median) / MAD`.
