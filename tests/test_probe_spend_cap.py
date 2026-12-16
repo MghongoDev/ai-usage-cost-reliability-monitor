@@ -123,3 +123,31 @@ def test_an_unpriced_probe_model_is_skipped(db, runner, monkeypatch) -> None:
 
     assert runner.probed == ["anthropic"]
     assert [(s.provider, s.reason) for s in _skips(db)] == [("openai", "unpriced")]
+
+
+def test_prices_are_chosen_by_the_utc_date_whatever_the_session_time_zone(db) -> None:
+    # Haiku 5.5 doubles its prices from 2026-12-17 (UTC). NOW is 15:00 UTC on
+    # 2026-12-16, which is already 2026-12-17 in UTC+14.
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO price_table "
+                "(provider, model, token_class, usd_per_million, effective_from) VALUES "
+                "('anthropic', 'claude-haiku-5-5', 'input_uncached', 0.20, '2026-12-17'), "
+                "('anthropic', 'claude-haiku-5-5', 'output', 1.00, '2026-12-17')"
+            )
+        )
+        conn.execute(
+            text(
+                "UPDATE price_table SET effective_to = '2026-12-17' "
+                "WHERE model = 'claude-haiku-5-5' AND effective_from < '2026-12-17'"
+            )
+        )
+    _past_probe(db, NOW - timedelta(hours=1), 1000, 100)
+
+    with db.connect() as conn:
+        conn.execute(text("SET TIME ZONE 'Pacific/Kiritimati'"))
+        spent = cli.probe_budget.spend_today(conn, NOW)
+
+    # Old prices: 1000 x $0.10/M + 100 x $0.50/M = $0.00015.
+    assert spent == Decimal("0.00015")

@@ -29,6 +29,19 @@ class Skip:
     cap_usd: Decimal
 
 
+def _in_effect(alias: str, moment: str) -> str:
+    """SQL: price row *alias* is in effect on the UTC date of timestamp *moment*.
+
+    The date is taken in UTC, so the session time zone cannot shift a probe
+    onto the next or previous day's price.
+    """
+    day = f"CAST({moment} AT TIME ZONE 'UTC' AS date)"
+    return (
+        f"{alias}.effective_from <= {day} "
+        f"AND ({alias}.effective_to IS NULL OR {alias}.effective_to > {day})"
+    )
+
+
 def _day_start(now: datetime) -> datetime:
     return datetime.combine(now.date(), time(0), tzinfo=now.tzinfo)
 
@@ -37,12 +50,11 @@ def _is_priced(conn: Connection, provider: str, model: str, now: datetime) -> bo
     count = conn.execute(
         text(
             """
-            SELECT count(DISTINCT token_class) FROM price_table
-            WHERE provider = :provider AND model = :model
-              AND token_class IN ('input_uncached', 'output')
-              AND effective_from <= CAST(:now AS date)
-              AND (effective_to IS NULL OR effective_to > CAST(:now AS date))
-            """
+            SELECT count(DISTINCT p.token_class) FROM price_table p
+            WHERE p.provider = :provider AND p.model = :model
+              AND p.token_class IN ('input_uncached', 'output')
+              AND """
+            + _in_effect("p", "CAST(:now AS timestamptz)")
         ),
         {"provider": provider, "model": model, "now": now},
     ).scalar_one()
@@ -62,13 +74,15 @@ def spend_today(conn: Connection, now: datetime) -> Decimal:
             JOIN price_table pin
               ON pin.provider = r.provider AND pin.model = r.model
              AND pin.token_class = 'input_uncached'
-             AND pin.effective_from <= CAST(r.probed_at AS date)
-             AND (pin.effective_to IS NULL OR pin.effective_to > CAST(r.probed_at AS date))
+             AND """
+            + _in_effect("pin", "r.probed_at")
+            + """
             JOIN price_table pout
               ON pout.provider = r.provider AND pout.model = r.model
              AND pout.token_class = 'output'
-             AND pout.effective_from <= CAST(r.probed_at AS date)
-             AND (pout.effective_to IS NULL OR pout.effective_to > CAST(r.probed_at AS date))
+             AND """
+            + _in_effect("pout", "r.probed_at")
+            + """
             WHERE r.probed_at >= :day_start AND r.probed_at <= :now
             """
         ),
