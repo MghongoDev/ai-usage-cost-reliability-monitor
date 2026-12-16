@@ -2,7 +2,8 @@
 
 Uses httpx directly (no SDK auto-retries), sends a tiny canned prompt to the
 cheapest suitable model, classifies the outcome, and stores it in probe_result
-with latency, status, and tokens. Any retry records the attempt count.
+with latency, status, and tokens. Any retry records the attempt count. The
+stored time is when the first request went out, after any jitter wait.
 
 The caller names the provider; the runner never guesses it from the URL, so
 a gateway or proxy URL works. Each provider's message path, auth headers and
@@ -12,7 +13,9 @@ Issue: #37. ADR: 0005.
 """
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -77,6 +80,7 @@ class ProbeRunner:
         max_retries: int = 0,
         timeout: float = 30.0,
         conn: Connection | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if provider not in PROVIDER_SHAPES:
             raise ValueError(f"provider must be one of {list(PROVIDER_SHAPES)}")
@@ -89,6 +93,7 @@ class ProbeRunner:
         self.max_retries = max_retries
         self.timeout = timeout
         self._conn = conn
+        self._clock = clock
 
     def probe_once(self) -> dict[str, Any]:
         """Send one probe, classify the outcome, and store it."""
@@ -100,6 +105,7 @@ class ProbeRunner:
         }
 
         attempts = 0
+        probed_at = self._clock()
         start = time.monotonic()
         last_status: int | None = None
         last_error: str | None = None
@@ -134,7 +140,7 @@ class ProbeRunner:
 
         result = {
             "provider": self.provider,
-            "probed_at": "now()",
+            "probed_at": probed_at,
             "outcome": outcome,
             "latency_ms": latency_ms,
             "status_code": last_status,
