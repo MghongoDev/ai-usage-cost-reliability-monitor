@@ -15,6 +15,8 @@ rolls back on failure, so a completed command leaves rows behind.
 
 from __future__ import annotations
 
+import random
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -39,6 +41,7 @@ from monitor.db.upsert import (
 )
 from monitor.probes import budget as probe_budget
 from monitor.probes import runner as probe_runner
+from monitor.probes import schedule as probe_schedule
 from monitor.rules.config import load_rules
 from monitor.rules.engine import evaluate_rule
 from monitor.rules.notify import Notice, make_sink
@@ -58,6 +61,9 @@ def _database_engine() -> Engine:
     if _engine is None:
         _engine = create_engine(config.settings.database_url)
     return _engine
+
+
+_sleep = time.sleep
 
 
 def _utcnow() -> datetime:
@@ -125,6 +131,9 @@ def probe() -> None:
         )
         for provider, base_url, probe_key, model in jobs:
             now = _utcnow()
+            if not probe_schedule.is_due(conn, provider, now, s.probe_interval_minutes):
+                typer.echo(f"[probe] {provider}: not due (interval {s.probe_interval_minutes} min)")
+                continue
             skip = probe_budget.check(conn, provider, model, now, s.probe_daily_cap_usd)
             if skip is not None:
                 probe_budget.record_skip(conn, skip, now)
@@ -133,6 +142,7 @@ def probe() -> None:
                     f"spent {skip.spent_usd} of {skip.cap_usd} USD today)"
                 )
                 continue
+            _sleep(random.uniform(0, s.probe_jitter_seconds))
             runner = probe_runner.ProbeRunner(
                 provider=provider,
                 base_url=base_url,

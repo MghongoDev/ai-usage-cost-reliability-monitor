@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     # Probes stop for the day once their estimated spend reaches this cap.
     probe_daily_cap_usd: float = 0.50
 
+    # Each provider is probed at most once per interval, after a random wait
+    # of 0 to PROBE_JITTER_SECONDS.
+    probe_interval_minutes: int = 60
+    probe_jitter_seconds: int = 30
+
     # Alerting. Empty means the console sink.
     slack_webhook_url: str = ""
 
