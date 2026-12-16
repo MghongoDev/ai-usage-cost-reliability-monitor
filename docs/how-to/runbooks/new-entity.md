@@ -6,8 +6,9 @@ Rule: `inventory.new_entity` in `rules.yaml`. Severity: warning.
 
 A key or model appeared that the monitor had never seen before. The alert
 names the provider and the key or model, and the time it was first seen. A
-key is seen when the key inventory lists it or a usage row carries it; a
-model is seen when a usage row carries it. The check covers all stored
+key is seen when the provider created it, when the key inventory first lists
+it, or when a usage row first carries it, whichever is earliest; a model is
+seen when a usage row first carries it. The check covers all stored
 history, not only the last hour (ADR-0007).
 
 ## Why it matters

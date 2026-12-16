@@ -11,24 +11,29 @@ model, a dormant key used again, a key unused for N days, and a key that
 breaks the naming or owner convention. A new key or model must be judged
 against all stored history, not only the last hour.
 
-Three facts about the data shape these rules. The database keeps 30 days
+Four facts about the data shape these rules. The database keeps 30 days
 (ADR-0001), so usage older than that is gone. The first collection on an
-empty database sees every key at once. And the inventory upsert sets
-`fetched_at` again on each fetch within a day, so a key's first fetch time
-moves forward until its first day ends.
+empty database sees every key at once. A backfill writes usage but no
+inventory, so the first fetch after it lists keys the monitor never saw,
+some of them months old. And the inventory upsert sets `fetched_at` again on
+each fetch within a day, so a key's first fetch time moves forward until its
+first day ends.
 
 ## Decision
 
-1. **A key is seen at its first inventory fetch or its first hourly usage
-   row, whichever is earlier.** A model is seen at its first hourly usage row.
-   Daily rows do not count, because they start at 00:00.
+1. **A key is seen at the earliest of its provider creation time, its first
+   inventory fetch and its first hourly usage row.** A model is seen at its
+   first hourly usage row. Daily rows do not count, because they start at
+   00:00. On the simulator, without creation time, the first fetch after a
+   29-day backfill called four keys created on 2026-09-01 new.
 2. **New entity.** A key or model is new when it was first seen within the
    last `window` (24 hours), and the provider has data from before the
    window. The subject is `key:provider:id` or `model:provider:name`.
 3. **Dormant key.** A key is dormant when its earliest hourly usage in the
    last `window` follows at least `dormant_after` (14 days) with no usage,
-   and the key was seen before that stretch began. A key listed but never
-   used counts as unused from its first sighting.
+   and the key was seen before that stretch began. A key never used counts
+   as unused from its first sighting. The provider must have been watched,
+   through inventory fetches or usage rows, since the stretch began.
 4. **Unused key.** An active key in the latest inventory snapshot, created
    more than `unused_after` (14 days) ago, with no hourly usage in that time.
    A key with no status counts as active, because OpenAI project keys carry
@@ -41,9 +46,9 @@ moves forward until its first day ends.
 
 ## Consequences
 
-- An empty database raises no new entity or unused key alerts on its first
-  day, and a fresh monitor cannot report an unused key until it has stored 14
-  days of usage.
+- An empty database raises no new entity alerts on its first day, except
+  for keys the provider created within the window. A fresh monitor reports
+  no unused or dormant key until it has watched the provider for 14 days.
 - Fourteen days leaves room inside the 30-day retention. With 30, the usage
   before a long quiet stretch would already be deleted, and a dormant key
   would look new instead.

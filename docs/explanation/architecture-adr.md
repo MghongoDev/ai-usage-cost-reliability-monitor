@@ -74,8 +74,8 @@ key with a perfectly steady baseline needs a rise of about 26% to alert.
 
 - Source: `docs/adr/0007-inventory-and-governance-rules.md`
 
-A key is seen at its first inventory fetch or hourly usage row; a model at its
-first usage row. New entity and dormant key alerts judge that against all
+A key is seen at the earliest of its creation time, first inventory fetch and
+first hourly usage row; a model at its first usage row. New entity and dormant key alerts judge that against all
 stored history, and unused key alerts against the latest snapshot. Each rule
 stays quiet until the provider has enough history, so an empty database does
 not alert on every key. The windows are 14 days, inside the 30-day retention.

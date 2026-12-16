@@ -38,12 +38,12 @@ last-used date. Do not call it a credential or a token.
 
 **New entity**
 A key or model first seen within the last 24 hours, judged against all stored
-history. A key is seen at its first inventory fetch or hourly usage row
-(ADR-0007).
+history. A key is seen at the earliest of its creation time, first inventory
+fetch and first hourly usage row (ADR-0007).
 
 **Dormant key**
-A key used again after at least 14 days with no usage. A key listed but never
-used counts as unused from when it was first seen (ADR-0007).
+A key used again after at least 14 days with no usage. A key never used counts
+as unused from when it was first seen (ADR-0007).
 
 **Unused key**
 An active key, created more than 14 days ago, with no usage in that time
