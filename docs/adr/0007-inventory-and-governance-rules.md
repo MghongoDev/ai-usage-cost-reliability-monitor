@@ -24,20 +24,22 @@ first day ends.
 1. **A key is seen at the earliest of its provider creation time, its first
    inventory fetch and its first hourly usage row.** A model is seen at its
    first hourly usage row. Daily rows do not count, because they start at
-   00:00. On the simulator, without creation time, the first fetch after a
+   00:00. A provider is watched from its first stored inventory fetch or
+   hourly usage row; a creation time does not count, because the monitor
+   did not store it then. On the simulator, without creation time, the first fetch after a
    29-day backfill called four keys created on 2026-09-01 new.
 2. **New entity.** A key or model is new when it was first seen within the
-   last `window` (24 hours), and the provider has data from before the
+   last `window` (24 hours), and the provider was watched from before the
    window. The subject is `key:provider:id` or `model:provider:name`.
 3. **Dormant key.** A key is dormant when its earliest hourly usage in the
    last `window` follows at least `dormant_after` (14 days) with no usage,
    and the key was seen before that stretch began. A key never used counts
    as unused from its first sighting. The provider must have been watched,
    through inventory fetches or usage rows, since the stretch began.
-4. **Unused key.** An active key in the latest inventory snapshot, created
-   more than `unused_after` (14 days) ago, with no hourly usage in that time.
-   A key with no status counts as active, because OpenAI project keys carry
-   none. The rule waits until the provider has `unused_after` of stored usage.
+4. **Unused key.** An active key in the latest inventory snapshot, first
+   seen more than `unused_after` (14 days) ago, with no hourly usage in that
+   time. A key with no status counts as active, because OpenAI project keys
+   carry none. The provider must have been watched for `unused_after`.
 5. **Key owner.** A key in the latest snapshot whose owner is missing or
    blank. It is a separate rule from key naming, with its own runbook.
 6. **Fire at once for new and dormant keys.** Both conditions hold for the

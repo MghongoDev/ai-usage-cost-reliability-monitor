@@ -41,12 +41,18 @@ A key or model first seen within the last 24 hours, judged against all stored
 history. A key is seen at the earliest of its creation time, first inventory
 fetch and first hourly usage row (ADR-0007).
 
+**Sighting**
+When the monitor first knows of a key: the earliest of the provider's
+creation time, its first key inventory fetch and its first hourly usage row.
+A model's sighting is its first hourly usage row. A provider is watched from
+its first stored fetch or usage row (ADR-0007).
+
 **Dormant key**
 A key used again after at least 14 days with no usage. A key never used counts
 as unused from when it was first seen (ADR-0007).
 
 **Unused key**
-An active key, created more than 14 days ago, with no usage in that time
+An active key, first seen more than 14 days ago, with no usage in that time
 (ADR-0007).
 
 **Bucket**

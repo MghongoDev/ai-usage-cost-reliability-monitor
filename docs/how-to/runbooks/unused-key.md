@@ -4,8 +4,8 @@ Rule: `governance.unused_key` in `rules.yaml`. Severity: warning.
 
 ## What fired
 
-A key that is active in the latest inventory snapshot, and was created more
-than `unused_after` (14 days) ago, has had no usage in that time. The alert
+A key that is active in the latest inventory snapshot, and was first seen
+more than `unused_after` (14 days) ago, has had no usage in that time. The alert
 names the provider and key, and when the key was last used, or says it was
 never used. A key with no status, as OpenAI project keys have, counts as
 active (ADR-0007).
@@ -33,4 +33,4 @@ open.
 
 Raise `params.unused_after` in `rules.yaml` in a pull request. Keep it under
 30 days: the database keeps 30 days of usage. The rule stays quiet until the
-monitor has stored `unused_after` of usage for the provider.
+monitor has watched the provider for `unused_after`.

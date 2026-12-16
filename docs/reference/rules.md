@@ -13,7 +13,7 @@ describes the alert lifecycle every rule shares, and the
 | usage.anomaly | robust_z | critical | A key's tokens in its last completed hour score at least `threshold` against the same hour in the previous weeks (ADR-0006). | [usage-anomaly.md](../how-to/runbooks/usage-anomaly.md) |
 | inventory.new_entity | new_entity | warning | A key or model was first seen within `window`, and the provider has older data (ADR-0007). | [new-entity.md](../how-to/runbooks/new-entity.md) |
 | inventory.dormant_key | dormant_key | warning | A key used within `window` had no usage for `dormant_after` before that (ADR-0007). | [dormant-key.md](../how-to/runbooks/dormant-key.md) |
-| governance.unused_key | unused_key | warning | An active key created more than `unused_after` ago has had no usage for that long (ADR-0007). | [unused-key.md](../how-to/runbooks/unused-key.md) |
+| governance.unused_key | unused_key | warning | An active key first seen more than `unused_after` ago has had no usage for that long (ADR-0007). | [unused-key.md](../how-to/runbooks/unused-key.md) |
 
 ## Parameters
 
