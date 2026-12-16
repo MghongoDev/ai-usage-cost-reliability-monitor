@@ -25,16 +25,16 @@ from sqlalchemy.engine import Connection as SAConnection
 
 import monitor.config as config
 from monitor.collectors import anthropic, openai
-from monitor.collectors.cost import seed_price_table
 from monitor.collectors.base import UsageSource
+from monitor.collectors.cost import seed_price_table
 from monitor.db.upsert import (
     log_unknown_fields,
     prune_raw_payloads,
     record_collector_run,
-    upsert_price_rows,
     run_collection,
     upsert_cost_rows,
     upsert_key_inventory_rows,
+    upsert_price_rows,
     upsert_usage_rows,
 )
 from monitor.probes import runner as probe_runner
