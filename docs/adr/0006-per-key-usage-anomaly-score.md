@@ -49,6 +49,11 @@ simulator a key has usage in about a quarter of its hours.
   leaked new key needs another rule, such as the new key rule in #41.
 - A usually idle key that starts a runaway loop has a baseline of zeros, so
   any hour over `min_tokens` alerts.
+- The same holds for a key used at irregular hours: its baseline is mostly
+  zeros, so `min_tokens` is the only guard against noise. Over 7 days of
+  simulator data, 187 of 287 key-hours with usage would alert with no floor,
+  and none with the 1,000-token default, because no simulated key passes 923
+  tokens in an hour. Raise `min_tokens` if real keys alert on normal use.
 - An hour the collector failed to fetch also has no row, so it counts as 0
   tokens and can make a later hour look like a spike. Failed runs are in
   `collector_run`, and the collector staleness alert (#42) covers outages.
