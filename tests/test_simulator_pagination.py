@@ -148,3 +148,17 @@ class TestOpenAIUsage:
         )
         assert resp.status_code == 200
         assert len(resp.json()["data"]) == 180
+
+
+def test_anthropic_counts_the_partial_buckets_an_unaligned_window_touches(
+    sim: TestClient,
+) -> None:
+    # 168 hours starting at :30 touch 169 hourly buckets once snapped.
+    resp = anthropic_usage(
+        sim,
+        starting_at="2026-10-14T00:30:00Z",
+        ending_at="2026-10-21T00:30:00Z",
+        bucket_width="1h",
+        limit=168,
+    )
+    assert resp.status_code == 400

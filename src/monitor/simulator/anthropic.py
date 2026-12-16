@@ -4,6 +4,8 @@ Mirrors the real Admin API's awkward parts so the collector is exercised
 against something faithful: auth headers, per-bucket-width window limits,
 page-token pagination, empty buckets for idle intervals, and null dimensions
 for console/default-scope usage.
+
+Issue: #36 (pagination and window limits). ADR: 0004.
 """
 
 import random
@@ -12,10 +14,12 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from monitor.simulator.constants import BUCKET_LIMITS, VERSION
+from monitor.simulator.constants import VERSION
 from monitor.simulator.paging import (
     ANTHROPIC_COST_PAGE_LIMITS,
     USAGE_PAGE_LIMITS,
+    bucket_count,
+    check_width,
     check_window,
     page_size,
     paginate,
@@ -39,15 +43,6 @@ def _auth(
 
 def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
-
-
-def _bucket_count(start: datetime, end: datetime, width: str) -> int:
-    delta = end - start
-    if width == "1m":
-        return int(delta.total_seconds() // 60)
-    if width == "1h":
-        return int(delta.total_seconds() // 3600)
-    return int(delta.days)
 
 
 def _activity_for(hour_utc: datetime) -> bool:
@@ -75,12 +70,11 @@ def usage_report_messages(
     anthropic_version: str | None = Header(None),
 ) -> dict[str, Any]:
     _auth(x_api_key, anthropic_version)
-    if bucket_width not in BUCKET_LIMITS:
-        raise HTTPException(status_code=400, detail="bucket_width must be 1m, 1h, or 1d")
+    check_width(bucket_width, USAGE_PAGE_LIMITS)
 
     start = _parse_ts(starting_at)
     end = _parse_ts(ending_at) if ending_at else start + timedelta(hours=1)
-    check_window(_bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
+    check_window(bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
     size = page_size(limit, bucket_width, USAGE_PAGE_LIMITS)
 
     step = {"1m": timedelta(minutes=1), "1h": timedelta(hours=1), "1d": timedelta(days=1)}[
@@ -164,7 +158,7 @@ def cost_report(
 
     start = _parse_ts(starting_at)
     end = _parse_ts(ending_at) if ending_at else start + timedelta(days=1)
-    check_window(_bucket_count(start, end, "1d"), "1d", ANTHROPIC_COST_PAGE_LIMITS)
+    check_window(bucket_count(start, end, "1d"), "1d", ANTHROPIC_COST_PAGE_LIMITS)
     size = page_size(limit, "1d", ANTHROPIC_COST_PAGE_LIMITS)
 
     buckets = []

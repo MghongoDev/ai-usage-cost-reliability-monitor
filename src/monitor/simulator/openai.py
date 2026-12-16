@@ -3,7 +3,9 @@
 Mirrors the real Admin API's shape: Unix-second timestamps, page envelope with
 next_page cursor, limit counted in buckets, grouping by project_id and
 api_key_id. Costs endpoint is daily-only with amount+currency and line_item
-grouping.
+grouping. Oversized windows and limits are rejected with a 400.
+
+Issue: #36 (pagination and window limits). ADR: 0004.
 """
 
 import random
@@ -12,10 +14,11 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from monitor.simulator.constants import BUCKET_LIMITS
 from monitor.simulator.paging import (
     OPENAI_COST_PAGE_LIMITS,
     USAGE_PAGE_LIMITS,
+    bucket_count,
+    check_width,
     check_window,
     page_size,
     paginate,
@@ -35,11 +38,6 @@ def _auth(authorization: str | None = Header(None)) -> None:
 
 def _parse_ts(value: int) -> datetime:
     return datetime.fromtimestamp(value, tz=UTC)
-
-
-def _bucket_count(start: datetime, end: datetime, width: str) -> int:
-    seconds = {"1m": 60, "1h": 3600, "1d": 86400}[width]
-    return int((end - start).total_seconds() // seconds)
 
 
 def _activity_for(hour_utc: datetime) -> bool:
@@ -66,12 +64,11 @@ def usage_completions(
     authorization: str | None = Header(None),
 ) -> dict[str, Any]:
     _auth(authorization)
-    if bucket_width not in BUCKET_LIMITS:
-        raise HTTPException(status_code=400, detail="bucket_width must be 1m, 1h, or 1d")
+    check_width(bucket_width, USAGE_PAGE_LIMITS)
 
     start = _parse_ts(start_time)
     end = _parse_ts(end_time) if end_time else start + timedelta(hours=1)
-    check_window(_bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
+    check_window(bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
     size = page_size(limit, bucket_width, USAGE_PAGE_LIMITS)
 
     step = {"1m": timedelta(minutes=1), "1h": timedelta(hours=1), "1d": timedelta(days=1)}[
@@ -148,7 +145,7 @@ def costs(
 
     start = _parse_ts(start_time)
     end = _parse_ts(end_time) if end_time else start + timedelta(days=1)
-    check_window(_bucket_count(start, end, "1d"), "1d", OPENAI_COST_PAGE_LIMITS)
+    check_window(bucket_count(start, end, "1d"), "1d", OPENAI_COST_PAGE_LIMITS)
     size = page_size(limit, "1d", OPENAI_COST_PAGE_LIMITS)
 
     buckets = []

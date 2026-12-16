@@ -2,6 +2,9 @@
 
 Adding a provider means implementing these three methods against its admin
 API. The collector runner, scheduler, and idempotency logic are provider-agnostic.
+A source keeps every page its last usage fetch received, for raw_payload.
+
+Issue: #36. ADR: 0004.
 """
 
 from dataclasses import dataclass, field

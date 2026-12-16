@@ -1,7 +1,8 @@
 """Configuration, loaded from the environment and .env.
 
 The alerting settings (rules file, dashboard and runbook links) come from
-issue #39 and ADR-0003.
+issue #39 and ADR-0003. The raw payload retention period comes from issue #36
+and ADR-0004.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict

@@ -41,8 +41,9 @@ providers. With the simulator the data is the same every time, because the
 seed is fixed.
 
 If a provider answers 429 or 5xx, collect retries up to five attempts. Any
-other 4xx stops the run at once, and `collector_run.error` holds the error
-message. To check for schema drift, read `collector_run.unknown_fields`.
+other 4xx, a network error, or a Retry-After over 60 seconds stops the run at
+once, and `collector_run.error` holds the error message. The next cycle
+re-pulls the same window. To check for schema drift, read `collector_run.unknown_fields`.
 ADR-0004 explains the retry and chunking rules.
 
 ### probe

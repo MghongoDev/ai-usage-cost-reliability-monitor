@@ -1,10 +1,6 @@
-"""Shared constants for the Anthropic collector and simulator."""
+"""Shared constants for the Anthropic simulator.
 
-# Per-bucket-width window caps, mirroring the real API's documented limits.
-BUCKET_LIMITS: dict[str, int] = {
-    "1m": 1440,  # 24h
-    "1h": 168,  # 7 days
-    "1d": 31,  # 31 days
-}
+Bucket limits per width live in monitor.simulator.paging (#36, ADR-0004).
+"""
 
 VERSION = "2023-06-01"

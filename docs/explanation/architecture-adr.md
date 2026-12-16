@@ -40,13 +40,13 @@ crash between commit and send loses that notice.
 
 - Source: `docs/adr/0004-provider-limits-retries-and-raw-payload-retention.md`
 
-The collectors retry only 429, 5xx and network errors, waiting for
-Retry-After (capped at 60 seconds) or an exponential backoff with jitter.
-They split long windows to each provider's bucket limit, and each request
-asks for the largest page. `prune-raw` runs every cycle and deletes raw
-payloads older than 14 days. The cost is that a provider asking for a
-wait longer than 60 seconds sees the run fail, and the next cycle re-pulls
-the window.
+The collectors retry only 429 and 5xx. They wait for Retry-After or, without
+one, an exponential backoff with jitter, and never retry sooner than the
+provider asks. They split long windows, starting at a bucket boundary, to
+each provider's bucket limit, and each request asks for the largest page.
+`prune-raw` runs every cycle and deletes raw payloads older than 14 days.
+The cost is that a Retry-After over 60 seconds, or a network error, fails
+the run, and the next cycle re-pulls the window.
 
 ## Index
 

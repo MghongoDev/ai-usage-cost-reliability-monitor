@@ -68,6 +68,7 @@ jobs:
       - name: Evaluate rules
         run: make rules
       - name: Prune old raw payloads
+        if: always()
         run: make prune-raw
       - name: Stop simulator
         if: always()

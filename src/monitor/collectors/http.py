@@ -4,10 +4,12 @@ The admin keys are powerful (they can remove users and disable keys), so the
 client is read-only by construction: any method other than GET or HEAD raises
 before a request leaves the process, whichever transport is in use.
 
-Retries happen only where they help (#36, ADR-0004). A 429, a 5xx or a
-network error is retried up to five attempts in all, waiting for the
-response's Retry-After when it sends one (capped at 60 seconds) and otherwise
-for an exponential backoff with jitter. Any other 4xx fails at once.
+Retries happen on 429 and 5xx only (#36, ADR-0004), up to five attempts in
+all. The client waits for the response's Retry-After when it sends one, and
+otherwise for an exponential backoff with jitter. It never retries sooner
+than Retry-After asks: when the provider asks for more than 60 seconds, the
+request fails at once and the next cycle re-pulls the window. Any other 4xx,
+and any network error, fails at once.
 
 Issue: #36. ADR: 0004.
 """
@@ -22,7 +24,7 @@ import httpx
 
 READ_METHODS = ("GET", "HEAD")
 MAX_ATTEMPTS = 5
-MAX_WAIT_SECONDS = 60.0
+MAX_RETRY_AFTER_SECONDS = 60.0
 TIMEOUT_SECONDS = 30.0
 
 
@@ -37,17 +39,13 @@ class ReadOnlyTransport(httpx.HTTPTransport):
         return super().handle_request(request)
 
 
-def _retryable(exc: Exception) -> bool:
-    if isinstance(exc, httpx.HTTPStatusError):
-        status = exc.response.status_code
-        return status == 429 or status >= 500
-    return isinstance(exc, httpx.TransportError)
+def _retryable(exc: httpx.HTTPStatusError) -> bool:
+    status = exc.response.status_code
+    return status == 429 or status >= 500
 
 
-def _retry_after_seconds(exc: Exception) -> float | None:
+def _retry_after_seconds(exc: httpx.HTTPStatusError) -> float | None:
     """The response's Retry-After in seconds, if it sent a usable one."""
-    if not isinstance(exc, httpx.HTTPStatusError):
-        return None
     value = exc.response.headers.get("Retry-After")
     if value is None:
         return None
@@ -64,7 +62,7 @@ def _retry_after_seconds(exc: Exception) -> float | None:
 
 def _backoff_seconds(attempt: int) -> float:
     """1s, 2s, 4s, ... with up to one second of jitter, for attempt 1, 2, 3, ..."""
-    return float(min(2 ** (attempt - 1) + random.uniform(0, 1), MAX_WAIT_SECONDS))
+    return float(2 ** (attempt - 1) + random.uniform(0, 1))
 
 
 class AdminClient:
@@ -85,7 +83,7 @@ class AdminClient:
     def request(
         self, method: str, path: str, params: dict[str, Any] | None = None
     ) -> httpx.Response:
-        """Send one request, retrying 429, 5xx and network errors."""
+        """Send one request, retrying 429 and 5xx."""
         if method not in READ_METHODS:
             raise RuntimeError(f"admin client is read-only; refused {method} {path}")
         attempt = 1
@@ -99,13 +97,15 @@ class AdminClient:
                     resp = client.request(method, f"{self.base_url}{path}", params=params)
                     resp.raise_for_status()
                     return resp
-            except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+            except httpx.HTTPStatusError as exc:
                 if not _retryable(exc) or attempt >= MAX_ATTEMPTS:
                     raise
                 wait = _retry_after_seconds(exc)
                 if wait is None:
                     wait = _backoff_seconds(attempt)
-                self._sleep(min(wait, MAX_WAIT_SECONDS))
+                elif wait > MAX_RETRY_AFTER_SECONDS:
+                    raise
+                self._sleep(wait)
                 attempt += 1
 
     def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:

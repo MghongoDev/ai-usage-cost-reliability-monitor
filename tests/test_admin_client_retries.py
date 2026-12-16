@@ -1,8 +1,8 @@
 """The admin client retries only where a retry can help (#36).
 
-429 and 5xx are retried with backoff and jitter, honoring Retry-After. Any
-other 4xx fails at once: a bad request or a revoked key will not fix itself,
-and retrying it only spends the provider's rate limit.
+429 and 5xx are retried with backoff and jitter, honoring Retry-After: the
+client never retries sooner than the provider asked. Any other 4xx, and any
+network error, fails at once (#36: "Retries happen on 429 and 5xx only").
 """
 
 from collections.abc import Callable
@@ -42,16 +42,31 @@ def test_429_waits_for_retry_after_then_succeeds() -> None:
     assert sleeps == [7.0]
 
 
-def test_retry_after_is_capped_at_60_seconds() -> None:
-    transport, _ = scripted(
+def test_retry_after_of_exactly_60_seconds_is_waited_out() -> None:
+    transport, seen = scripted(
         [
-            httpx.Response(429, headers={"Retry-After": "3600"}),
+            httpx.Response(503, headers={"Retry-After": "60"}),
             httpx.Response(200, json={}),
         ]
     )
     sleeps: list[float] = []
     client(transport, sleeps).get("/v1/x", {})
     assert sleeps == [60.0]
+    assert len(seen) == 2
+
+
+def test_retry_after_longer_than_60_seconds_fails_without_retrying_early() -> None:
+    transport, seen = scripted(
+        [
+            httpx.Response(429, headers={"Retry-After": "3600"}),
+            httpx.Response(200, json={}),
+        ]
+    )
+    sleeps: list[float] = []
+    with pytest.raises(httpx.HTTPStatusError):
+        client(transport, sleeps).get("/v1/x", {})
+    assert sleeps == []
+    assert len(seen) == 1
 
 
 def test_5xx_is_retried_with_a_backoff_that_grows() -> None:
@@ -90,7 +105,7 @@ def test_other_4xx_fails_at_once(status: int) -> None:
     assert sleeps == []
 
 
-def test_network_errors_are_retried() -> None:
+def test_network_errors_fail_at_once() -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -100,8 +115,11 @@ def test_network_errors_are_retried() -> None:
             raise httpx.ConnectError("refused", request=request)
         return httpx.Response(200, json={"ok": True})
 
-    assert client(httpx.MockTransport(handler), []).get("/v1/x", {}) == {"ok": True}
-    assert calls == 2
+    sleeps: list[float] = []
+    with pytest.raises(httpx.ConnectError):
+        client(httpx.MockTransport(handler), sleeps).get("/v1/x", {})
+    assert calls == 1
+    assert sleeps == []
 
 
 def test_the_client_refuses_writes() -> None:

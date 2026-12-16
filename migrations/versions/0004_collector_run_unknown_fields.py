@@ -1,4 +1,4 @@
-"""Store the unknown response field count with each collector run (issue #36).
+"""Store the unknown response field count with each collector run (issue #36, ADR-0004).
 
 The normalizers count response fields they do not recognize. Until now the
 count was discarded; keeping it on collector_run makes provider schema drift

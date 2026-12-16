@@ -90,3 +90,22 @@ def test_empty_window_has_no_chunks() -> None:
 def test_width_without_a_limit_is_rejected() -> None:
     with pytest.raises(ValueError, match="1h"):
         chunk_window(ts("2026-10-01T00:00"), ts("2026-10-02T00:00"), "1h", OPENAI_COST_LIMITS)
+
+
+def test_unaligned_start_is_floored_to_the_bucket_boundary() -> None:
+    # The APIs snap starting_at to the bucket start, so an unaligned 168-hour
+    # chunk would span 169 buckets and be rejected.
+    chunks = chunk_window(
+        ts("2026-10-01T00:30"), ts("2026-10-09T00:30"), "1h", ANTHROPIC_USAGE_LIMITS
+    )
+    assert chunks == [
+        (ts("2026-10-01T00:00"), ts("2026-10-08T00:00")),
+        (ts("2026-10-08T00:00"), ts("2026-10-09T00:30")),
+    ]
+
+
+def test_daily_chunks_start_at_utc_midnight() -> None:
+    chunks = chunk_window(
+        ts("2026-10-01T13:45"), ts("2026-10-03T08:00"), "1d", ANTHROPIC_USAGE_LIMITS
+    )
+    assert chunks == [(ts("2026-10-01T00:00"), ts("2026-10-03T08:00"))]

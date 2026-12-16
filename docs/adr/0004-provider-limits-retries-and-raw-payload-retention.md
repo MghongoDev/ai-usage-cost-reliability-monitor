@@ -14,21 +14,26 @@ Retry-After, and never split a window. The simulators always answered in a
 single page, so the collectors' page loops never ran. Nothing deleted old
 raw payloads.
 
-The spec names no retention period, no cap on a Retry-After wait, and no page
-size for the collectors to request. Anthropic allows 100 Admin API requests a
-minute for each organization.
+The spec names no retention period, no limit on how long to wait for a
+Retry-After, and no page size for the collectors to request. Anthropic allows
+100 Admin API requests a minute for each organization, and both APIs snap a
+request's start time to the start of its bucket.
 
 ## Decision
 
-1. **Retry only where a retry can help.** The admin client retries a 429, a
-   5xx or a network error, up to five attempts in all. Any other 4xx fails at
-   once.
-2. **Wait for Retry-After when the response sends one, capped at 60
-   seconds.** Otherwise wait 1, 2, 4 and 8 seconds, each plus up to one
+1. **Retry 429 and 5xx only, as the spec says.** The admin client retries
+   them up to five attempts in all. Any other 4xx, and any network error,
+   fails at once.
+2. **Never retry sooner than Retry-After asks.** When the response sends a
+   Retry-After of 60 seconds or less, the client waits that long. When it
+   asks for more, the request fails at once instead of waiting. Without a
+   Retry-After, the client waits 1, 2, 4 and 8 seconds, each plus up to one
    second of random jitter.
 3. **Split windows, then ask for the largest page.** The collectors split a
    window longer than the width allows into chunks of at most the maximum
-   bucket count (1m: 1440, 1h: 168, 1d: 31; OpenAI costs: 180). Each request
+   bucket count (1m: 1440, 1h: 168, 1d: 31; OpenAI costs: 180). The first
+   chunk starts at the bucket boundary at or before the window's start, so
+   no chunk touches one bucket more than the limit. Each request
    asks for that maximum as its `limit`, so a chunk normally takes one
    request. The collectors still follow `has_more` and `next_page` to the
    end.
@@ -44,10 +49,15 @@ minute for each organization.
 
 - A bad request or a revoked key fails the run in one request instead of
   five, and does not spend the rate limit on retries that cannot succeed.
-- With the 60-second cap, one request spends at most four minutes waiting
-  between its five attempts, whatever Retry-After the provider sends. If the
-  provider needs a longer wait, the run fails and the next cycle re-pulls the
-  window.
+- One request spends at most four minutes waiting between its five
+  attempts. If the provider needs a longer wait, the run fails and the next
+  cycle, 15 minutes later, re-pulls the window.
+- A dropped connection or a timeout fails the run; the client does not
+  retry it. The next cycle fetches the same trailing window, so the cost is
+  one cycle's delay.
+- Flooring the start means a run can fetch up to one bucket before the
+  window it was asked for. The upsert is idempotent, so the extra bucket
+  does no harm.
 - At the default page sizes, a seven-day backfill at 1m would take 168
   requests, more than Anthropic allows in a minute. With the largest page it
   takes seven.

@@ -5,35 +5,70 @@ depend on the bucket width, and hand back an opaque `next_page` token while
 `has_more` is true. The simulator mirrors that so the collectors' page loops
 run against something faithful.
 
-Issue: #36.
+The simulator keeps its own copy of the limits rather than importing the
+collectors' table: it stands in for the provider, so a collector bug in the
+limits must not be able to loosen the simulator's checks.
+
+Issue: #36. ADR: 0004.
 """
 
 import base64
-from typing import Any
+import math
+from datetime import datetime, timedelta
+from typing import Any, NamedTuple
 
 from fastapi import HTTPException
 
-# (default, maximum) buckets per page, by bucket width.
-USAGE_PAGE_LIMITS: dict[str, tuple[int, int]] = {
-    "1m": (60, 1440),
-    "1h": (24, 168),
-    "1d": (7, 31),
+
+class PageLimit(NamedTuple):
+    """Buckets per page for one bucket width."""
+
+    default: int
+    maximum: int
+
+
+USAGE_PAGE_LIMITS: dict[str, PageLimit] = {
+    "1m": PageLimit(60, 1440),
+    "1h": PageLimit(24, 168),
+    "1d": PageLimit(7, 31),
 }
-ANTHROPIC_COST_PAGE_LIMITS: dict[str, tuple[int, int]] = {"1d": (7, 31)}
-OPENAI_COST_PAGE_LIMITS: dict[str, tuple[int, int]] = {"1d": (7, 180)}
+ANTHROPIC_COST_PAGE_LIMITS: dict[str, PageLimit] = {"1d": PageLimit(7, 31)}
+OPENAI_COST_PAGE_LIMITS: dict[str, PageLimit] = {"1d": PageLimit(7, 180)}
+
+STEPS: dict[str, timedelta] = {
+    "1m": timedelta(minutes=1),
+    "1h": timedelta(hours=1),
+    "1d": timedelta(days=1),
+}
 
 
-def check_window(bucket_count: int, bucket_width: str, limits: dict[str, tuple[int, int]]) -> None:
+def check_width(bucket_width: str, limits: dict[str, PageLimit]) -> None:
+    """Reject a bucket width the endpoint does not support (400)."""
+    if bucket_width not in limits:
+        raise HTTPException(
+            status_code=400, detail=f"bucket_width must be one of {', '.join(limits)}"
+        )
+
+
+def bucket_count(start: datetime, end: datetime, bucket_width: str) -> int:
+    """How many buckets [start, end) touches once start snaps to its bucket boundary."""
+    epoch = datetime(1970, 1, 1, tzinfo=start.tzinfo)
+    step = STEPS[bucket_width]
+    snapped = epoch + ((start - epoch) // step) * step
+    return math.ceil((end - snapped) / step)
+
+
+def check_window(count: int, bucket_width: str, limits: dict[str, PageLimit]) -> None:
     """Reject a window longer than the width's maximum, as the real APIs do (400)."""
-    maximum = limits[bucket_width][1]
-    if bucket_count > maximum:
+    maximum = limits[bucket_width].maximum
+    if count > maximum:
         raise HTTPException(
             status_code=400,
             detail=f"window exceeds the {bucket_width} bucket limit of {maximum}",
         )
 
 
-def page_size(limit: int | None, bucket_width: str, limits: dict[str, tuple[int, int]]) -> int:
+def page_size(limit: int | None, bucket_width: str, limits: dict[str, PageLimit]) -> int:
     """The page size for *limit*: the width's default when unset, 400 when out of range."""
     default, maximum = limits[bucket_width]
     if limit is None:
