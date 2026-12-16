@@ -21,6 +21,7 @@ down:
 
 migrate:
 	uv run alembic upgrade head
+	uv run monitor seed-prices
 
 backfill:
 	uv run monitor backfill

@@ -5,6 +5,7 @@ Commands:
 - probe      Send canary probes to a provider and store the results.
 - rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
 - prune-raw  Delete raw payloads older than the retention period (#36, ADR-0004).
+- seed-prices Load the researched prices into price_table (#37, ADR-0005).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
 
@@ -24,11 +25,13 @@ from sqlalchemy.engine import Connection as SAConnection
 
 import monitor.config as config
 from monitor.collectors import anthropic, openai
+from monitor.collectors.cost import seed_price_table
 from monitor.collectors.base import UsageSource
 from monitor.db.upsert import (
     log_unknown_fields,
     prune_raw_payloads,
     record_collector_run,
+    upsert_price_rows,
     run_collection,
     upsert_cost_rows,
     upsert_key_inventory_rows,
@@ -209,6 +212,14 @@ def prune_raw() -> None:
     with _database_engine().begin() as conn:
         deleted = prune_raw_payloads(conn, _utcnow(), days)
     typer.echo(f"[prune-raw] deleted {deleted} raw payloads older than {days} days")
+
+
+@app.command("seed-prices")
+def seed_prices() -> None:
+    """Load the researched prices into price_table. Safe to run again."""
+    with _database_engine().begin() as conn:
+        count = upsert_price_rows(conn, seed_price_table())
+    typer.echo(f"[seed-prices] loaded {count} price rows")
 
 
 def _usage_source(provider: str) -> UsageSource:
