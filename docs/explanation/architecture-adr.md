@@ -70,6 +70,16 @@ needs three weeks of history before it is scored, and only
 rises alert. The cost is that a new key is not covered by this rule, and a
 key with a perfectly steady baseline needs a rise of about 26% to alert.
 
+## ADR 0007: Inventory and governance rules
+
+- Source: `docs/adr/0007-inventory-and-governance-rules.md`
+
+A key is seen at the earliest of its creation time, first inventory fetch and
+first hourly usage row; a model at its first usage row. New entity and dormant key alerts judge that against all
+stored history, and unused key alerts against the latest snapshot. Each rule
+stays quiet until the provider has enough history, so an empty database does
+not alert on every key. The windows are 14 days, inside the 30-day retention.
+
 ## Index
 
 | ADR | Decision |
@@ -80,6 +90,7 @@ key with a perfectly steady baseline needs a rise of about 26% to alert.
 | 0004 | Collector request limits, retries and raw payload retention |
 | 0005 | Probe keys, the daily probe spend cap and the probe schedule |
 | 0006 | The per-key usage anomaly score |
+| 0007 | Inventory and governance rules |
 
 ## Related
 

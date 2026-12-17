@@ -49,6 +49,8 @@ for a working example.
   Probe keys, the probe spend cap and the probe schedule follow
   [ADR-0005](docs/adr/0005-probe-keys-spend-cap-and-schedule.md), and the usage
   anomaly score follows [ADR-0006](docs/adr/0006-per-key-usage-anomaly-score.md).
+  The inventory and governance rules follow
+  [ADR-0007](docs/adr/0007-inventory-and-governance-rules.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `migrations/` — Alembic migrations for the database schema.
 - `rules.yaml` — the rules the `rules` command evaluates, each with its

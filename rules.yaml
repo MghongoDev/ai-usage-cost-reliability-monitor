@@ -4,7 +4,7 @@
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/how-to/runbooks/.
 #
-# Tickets #41 (inventory), #42 (stale collectors, probe cap),
+# Tickets #42 (stale collectors, probe cap),
 # #44 (budget projection) and #45 (SLO burn) add their rules here.
 
 rules:
@@ -20,6 +20,17 @@ rules:
     reminder_interval: 24h
     runbook: governance-key-naming.md
 
+  - id: governance.key_owner
+    type: key_owner
+    severity: warning
+    summary: An API key has no owner
+    params: {}
+    for_evaluations: 2
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: governance-key-owner.md
+
   - id: usage.anomaly
     type: robust_z
     severity: critical
@@ -33,3 +44,43 @@ rules:
     cooldown: 1h
     reminder_interval: 4h
     runbook: usage-anomaly.md
+
+  # A new key or model stays a finding for `window` after it is first seen,
+  # so one evaluation is enough to fire and the reminder never comes due.
+  - id: inventory.new_entity
+    type: new_entity
+    severity: warning
+    summary: A key or model was seen for the first time
+    params:
+      window: 24h
+    for_evaluations: 1
+    resolve_after: 1
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: new-entity.md
+
+  # A key stays a finding until the hour it woke leaves `window`.
+  - id: inventory.dormant_key
+    type: dormant_key
+    severity: warning
+    summary: A key with no usage for two weeks was used again
+    params:
+      window: 24h
+      dormant_after: 14d
+    for_evaluations: 1
+    resolve_after: 1
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: dormant-key.md
+
+  - id: governance.unused_key
+    type: unused_key
+    severity: warning
+    summary: An active key has had no usage for two weeks
+    params:
+      unused_after: 14d
+    for_evaluations: 2
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 7d
+    runbook: unused-key.md
