@@ -87,6 +87,6 @@ def test_the_repository_rules_file_loads() -> None:
     from monitor.rules.registry import RULE_TYPES
 
     rules = load_rules(Path("rules.yaml"), known_types=set(RULE_TYPES))
-    assert [r.id for r in rules] == ["governance.key_naming"]
+    assert [r.id for r in rules] == ["governance.key_naming", "usage.anomaly"]
     for rule in rules:
         assert (Path("docs/how-to/runbooks") / rule.runbook).is_file()

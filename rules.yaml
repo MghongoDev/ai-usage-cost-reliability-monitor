@@ -4,7 +4,7 @@
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/how-to/runbooks/.
 #
-# Tickets #40 (usage anomaly), #41 (inventory), #42 (stale collectors, probe cap),
+# Tickets #41 (inventory), #42 (stale collectors, probe cap),
 # #44 (budget projection) and #45 (SLO burn) add their rules here.
 
 rules:
@@ -19,3 +19,17 @@ rules:
     cooldown: 1h
     reminder_interval: 24h
     runbook: governance-key-naming.md
+
+  - id: usage.anomaly
+    type: robust_z
+    severity: critical
+    summary: A key's hourly token use is far above its usual level for that hour
+    params:
+      threshold: 3.5
+      min_tokens: 1000
+      baseline_weeks: 4
+    for_evaluations: 2
+    resolve_after: 4
+    cooldown: 1h
+    reminder_interval: 4h
+    runbook: usage-anomaly.md

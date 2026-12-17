@@ -51,9 +51,9 @@ from monitor.rules import (
     STATE_PENDING,
     STATE_RESOLVED,
     absence_rule,
-    detect_usage_anomalies,
     governance_naming,
     new_entity_rule,
+    robust_z_rule,
     slo_burn_rule,
 )
 from monitor.rules.alert import evaluate_budget_projection_rule
@@ -102,7 +102,7 @@ __all__ = [
     "compute_error_budget_burn",
     "get_sloe_metrics",
     "record_sloe_metrics",
-    "detect_usage_anomalies",
+    "robust_z_rule",
     "absence_rule",
     "governance_naming",
     "new_entity_rule",
