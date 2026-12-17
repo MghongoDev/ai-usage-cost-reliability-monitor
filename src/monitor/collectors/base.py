@@ -2,9 +2,22 @@
 
 Adding a provider means implementing these three methods against its admin
 API. The collector runner, scheduler, and idempotency logic are provider-agnostic.
+A source keeps every page its last usage fetch received, for raw_payload.
+
+Issue: #36. ADR: 0004.
 """
 
+from dataclasses import dataclass, field
 from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class RawPage:
+    """One response body as fetched, kept for the raw_payload table (#36)."""
+
+    endpoint: str
+    params: dict[str, Any] = field(default_factory=dict)
+    body: dict[str, Any] = field(default_factory=dict)
 
 
 class UsageSource(Protocol):
@@ -14,8 +27,8 @@ class UsageSource(Protocol):
     usage_endpoint: str
     cost_endpoint: str
     keys_endpoint: str
-    # The body of the most recent response, kept for raw_payload.
-    last_raw_response: dict[str, Any] | None
+    # Every page the most recent fetch_usage call received, in order.
+    raw_pages: list[RawPage]
 
     def fetch_usage(
         self, window: tuple[str | int, str | int], bucket_width: str

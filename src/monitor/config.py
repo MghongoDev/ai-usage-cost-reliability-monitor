@@ -1,7 +1,8 @@
 """Configuration, loaded from the environment and .env.
 
 The alerting settings (rules file, dashboard and runbook links) come from
-issue #39 and ADR-0003.
+issue #39 and ADR-0003. The raw payload retention period comes from issue #36
+and ADR-0004.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,6 +35,10 @@ class Settings(BaseSettings):
 
     # Dead-man's switch. Pinged at the end of every healthy cycle.
     healthchecks_ping_url: str = ""
+
+    # Raw payloads older than this are deleted by `monitor prune-raw`, which
+    # runs every cycle (issue #36, ADR-0004).
+    raw_payload_retention_days: int = 14
 
     # Simulator seed, so generated data is reproducible across runs.
     seed: int = 42

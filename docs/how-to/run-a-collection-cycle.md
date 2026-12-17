@@ -1,22 +1,23 @@
 # Run a collection cycle
 
-A cycle is one pass of collect, probe, and rule evaluation. This guide shows
-the commands and the state they produce.
+A cycle is one pass of collect, probe, rule evaluation, and raw payload
+pruning. This guide shows the commands and the state they produce.
 
-## Why three steps
+## Why four steps
 
-The system is split into three independent jobs. Collect fetches the data,
-probe measures the live service, and rules compare the data against
-conditions. Splitting them lets the scheduler run each at its own cadence
-and keeps a single failure from stopping the others.
+The system is split into independent jobs. Collect fetches the data, probe
+measures the live service, rules compare the data against conditions, and
+prune-raw deletes raw payloads past their retention period. Splitting them
+lets the scheduler run each at its own cadence and keeps a single failure
+from stopping the others.
 
-## Run all three steps
+## Run all four steps
 
 ```bash
-make collect
-uv run monitor probe
-uv run monitor rules
+make cycle
 ```
+
+`make cycle` runs `collect`, `probe`, `rules` and `prune-raw` in that order.
 
 ## Run them in one command
 
@@ -39,6 +40,12 @@ Fetches the trailing day of usage and inventory from the configured
 providers. With the simulator the data is the same every time, because the
 seed is fixed.
 
+If a provider answers 429 or 5xx, collect retries up to five attempts. Any
+other 4xx, a network error, or a Retry-After over 60 seconds stops the run at
+once, and `collector_run.error` holds the error message. The next cycle
+re-pulls the same window. To check for schema drift, read `collector_run.unknown_fields`.
+ADR-0004 explains the retry and chunking rules.
+
 ### probe
 
 ```bash
@@ -58,9 +65,20 @@ Evaluates the rules listed in `rules.yaml` and stores each alert's state in
 `alert_event`. It prints a notice when an alert fires, sends a reminder or
 resolves, and stays silent otherwise. See ADR-0003.
 
+### prune-raw
+
+```bash
+uv run monitor prune-raw
+```
+
+Deletes raw payloads older than `RAW_PAYLOAD_RETENTION_DAYS` (14 by default)
+and prints how many it deleted. See ADR-0004.
+
 ## What changes in the database
 
 - `usage_fact` gains new buckets.
+- `collector_run` gains a row per provider, with its unknown field count.
+- `raw_payload` gains a row per page fetched and loses rows past retention.
 - `probe_result` gains a new row.
 - `alert_event` gains or updates a row for each alert a rule raises.
 

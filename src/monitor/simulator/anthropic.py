@@ -4,6 +4,8 @@ Mirrors the real Admin API's awkward parts so the collector is exercised
 against something faithful: auth headers, per-bucket-width window limits,
 page-token pagination, empty buckets for idle intervals, and null dimensions
 for console/default-scope usage.
+
+Issue: #36 (pagination and window limits). ADR: 0004.
 """
 
 import random
@@ -12,7 +14,16 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from monitor.simulator.constants import BUCKET_LIMITS, VERSION
+from monitor.simulator.constants import VERSION
+from monitor.simulator.paging import (
+    ANTHROPIC_COST_PAGE_LIMITS,
+    USAGE_PAGE_LIMITS,
+    bucket_count,
+    check_width,
+    check_window,
+    page_size,
+    paginate,
+)
 
 anthropic_router = APIRouter()
 
@@ -32,15 +43,6 @@ def _auth(
 
 def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
-
-
-def _bucket_count(start: datetime, end: datetime, width: str) -> int:
-    delta = end - start
-    if width == "1m":
-        return int(delta.total_seconds() // 60)
-    if width == "1h":
-        return int(delta.total_seconds() // 3600)
-    return int(delta.days)
 
 
 def _activity_for(hour_utc: datetime) -> bool:
@@ -63,24 +65,17 @@ def usage_report_messages(
     bucket_width: str = Query("1h"),
     group_by: list[str] = Query(["api_key_id", "model"]),
     page: str | None = Query(None),
-    limit: int = Query(24, le=168),
+    limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
 ) -> dict[str, Any]:
     _auth(x_api_key, anthropic_version)
-    if bucket_width not in BUCKET_LIMITS:
-        raise HTTPException(status_code=400, detail="bucket_width must be 1m, 1h, or 1d")
+    check_width(bucket_width, USAGE_PAGE_LIMITS)
 
     start = _parse_ts(starting_at)
     end = _parse_ts(ending_at) if ending_at else start + timedelta(hours=1)
-    count = _bucket_count(start, end, bucket_width)
-    if count > BUCKET_LIMITS[bucket_width]:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"window exceeds the {bucket_width} bucket limit of {BUCKET_LIMITS[bucket_width]}"
-            ),
-        )
+    check_window(bucket_count(start, end, bucket_width), bucket_width, USAGE_PAGE_LIMITS)
+    size = page_size(limit, bucket_width, USAGE_PAGE_LIMITS)
 
     step = {"1m": timedelta(minutes=1), "1h": timedelta(hours=1), "1d": timedelta(days=1)}[
         bucket_width
@@ -143,11 +138,7 @@ def usage_report_messages(
         )
         cursor = bucket_end
 
-    return {
-        "data": buckets,
-        "has_more": False,
-        "next_page": None,
-    }
+    return paginate(buckets, size, page)
 
 
 @anthropic_router.get("/v1/organizations/cost_report")
@@ -156,6 +147,8 @@ def cost_report(
     ending_at: str | None = Query(None),
     bucket_width: str = Query("1d"),
     group_by: list[str] = Query(["description"]),
+    page: str | None = Query(None),
+    limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
 ) -> dict[str, Any]:
@@ -165,6 +158,8 @@ def cost_report(
 
     start = _parse_ts(starting_at)
     end = _parse_ts(ending_at) if ending_at else start + timedelta(days=1)
+    check_window(bucket_count(start, end, "1d"), "1d", ANTHROPIC_COST_PAGE_LIMITS)
+    size = page_size(limit, "1d", ANTHROPIC_COST_PAGE_LIMITS)
 
     buckets = []
     cursor = start
@@ -196,11 +191,7 @@ def cost_report(
         )
         cursor = bucket_end
 
-    return {
-        "data": buckets,
-        "has_more": False,
-        "next_page": None,
-    }
+    return paginate(buckets, size, page)
 
 
 @anthropic_router.get("/v1/organizations/api_keys")
