@@ -330,6 +330,25 @@ def budget_projection_query(conn: Connection, month: str) -> Any:
     return conn.execute(stmt, {"month": month}).fetchall()
 
 
+def upsert_price_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
+    """Insert price rows, or update the price of rows already present. Returns the count."""
+    for row in rows:
+        conn.execute(
+            text(
+                """
+                INSERT INTO price_table (
+                    provider, model, token_class, usd_per_million, effective_from
+                )
+                VALUES (:provider, :model, :token_class, :usd_per_million, :effective_from)
+                ON CONFLICT (provider, model, token_class, effective_from)
+                DO UPDATE SET usd_per_million = EXCLUDED.usd_per_million
+                """
+            ),
+            row,
+        )
+    return len(rows)
+
+
 def upsert_budget_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
     """Upsert budget rows. Returns the number of rows written."""
     if not rows:

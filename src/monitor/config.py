@@ -2,7 +2,8 @@
 
 The alerting settings (rules file, dashboard and runbook links) come from
 issue #39 and ADR-0003. The raw payload retention period comes from issue #36
-and ADR-0004.
+and ADR-0004. The probe keys, models, spend cap and interval come from issue
+#37 and ADR-0005.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,23 @@ class Settings(BaseSettings):
     # Admin keys. With the simulator, any non-empty string passes its auth check.
     anthropic_admin_key: str = ""
     openai_admin_key: str = ""
+
+    # Probe keys: dedicated low-privilege keys for the message APIs, never the
+    # admin keys (#37, ADR-0005). With the simulator, any non-empty string passes.
+    anthropic_probe_key: str = ""
+    openai_probe_key: str = ""
+
+    # Each provider is probed with one of its own cheap models.
+    anthropic_probe_model: str = "claude-haiku-5-5"
+    openai_probe_model: str = "gpt-4o-mini"
+
+    # Probes stop for the day once their estimated spend reaches this cap.
+    probe_daily_cap_usd: float = 0.50
+
+    # Each provider is probed at most once per interval, after a random wait
+    # of 0 to PROBE_JITTER_SECONDS.
+    probe_interval_minutes: int = 60
+    probe_jitter_seconds: int = 30
 
     # Alerting. Empty means the console sink.
     slack_webhook_url: str = ""

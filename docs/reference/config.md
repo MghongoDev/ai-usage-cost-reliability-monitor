@@ -13,6 +13,13 @@ The monitor reads its settings from the environment, in
 | OPENAI_BASE_URL | `http://localhost:8001/openai` | Base URL for the OpenAI provider or simulator. |
 | ANTHROPIC_ADMIN_KEY | (empty) | Admin key for Anthropic. The simulator ignores it; a real run sets it. |
 | OPENAI_ADMIN_KEY | (empty) | Admin key for OpenAI. |
+| ANTHROPIC_PROBE_KEY | (empty) | Probe key for Anthropic: a key that may call the message API. `probe` refuses to run when it equals the admin key (ADR-0005). |
+| OPENAI_PROBE_KEY | (empty) | Probe key for OpenAI. |
+| ANTHROPIC_PROBE_MODEL | `claude-haiku-5-5` | The model Anthropic probes call. |
+| OPENAI_PROBE_MODEL | `gpt-4o-mini` | The model OpenAI probes call. |
+| PROBE_DAILY_CAP_USD | 0.50 | The probe spend cap. Once today's probe spend reaches it, probes stop until UTC midnight. |
+| PROBE_INTERVAL_MINUTES | 60 | The shortest gap between two probes of one provider. |
+| PROBE_JITTER_SECONDS | 30 | The longest random wait before each probe. |
 | SLACK_WEBHOOK_URL | (empty) | Slack incoming webhook for alert notices. Empty means notices go to the console. |
 | RULES_FILE | `rules.yaml` | The rules the `rules` command evaluates. |
 | DASHBOARD_URL | `http://localhost:3000/d/overview` | Dashboard link in every alert notice. |

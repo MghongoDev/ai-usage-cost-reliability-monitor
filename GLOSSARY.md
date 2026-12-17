@@ -14,6 +14,20 @@ rows. It never writes to the provider.
 A tiny live request to a provider's message API that measures availability and
 latency. The admin APIs report neither, which is why probes exist.
 
+**Probe key**
+A low-privilege provider key that can call the message API but not the admin
+API. Probes use it and never an admin key (ADR-0005).
+
+**Probe spend cap**
+The most a day's probes may cost, `PROBE_DAILY_CAP_USD`. Today's spend is the
+tokens in `probe_result` since UTC midnight, priced from `price_table`. At the
+cap, probes stop until midnight (ADR-0005).
+
+**Probe skip**
+A probe that `probe` did not send because the spend cap was reached or the
+probe model has no price. It is stored in `probe_skip`, not `probe_result`,
+because it is not an outage. A probe that is not due yet is not a skip.
+
 **Scope**
 The organizational unit a vendor groups usage by: an Anthropic workspace or an
 OpenAI project.

@@ -5,6 +5,8 @@ canned prompt to the cheapest suitable model, classifies the outcome, and
 stores it in probe_result with latency, status, and tokens.
 """
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from sqlalchemy import create_engine, text
@@ -19,12 +21,13 @@ class TestProbeRunner:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(
                 200,
-                json={"input_tokens": 10, "output_tokens": 5},
+                json={"usage": {"input_tokens": 10, "output_tokens": 5}},
                 request=request,
             )
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -46,6 +49,7 @@ class TestProbeRunner:
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -64,6 +68,7 @@ class TestProbeRunner:
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -86,12 +91,13 @@ class TestProbeRunner:
                 return httpx.Response(500, request=request)
             return httpx.Response(
                 200,
-                json={"input_tokens": 10, "output_tokens": 5},
+                json={"usage": {"input_tokens": 10, "output_tokens": 5}},
                 request=request,
             )
 
         with db.connect() as conn:
             runner = ProbeRunner(
+                provider="anthropic",
                 base_url="http://testserver/anthropic",
                 api_key="probe-key",
                 model="claude-haiku-5-5",
@@ -105,6 +111,27 @@ class TestProbeRunner:
         assert len(rows) == 1
         assert rows[0].outcome == "ok"
         assert rows[0].attempt_count == 2
+
+    def test_probe_stores_the_time_it_sent_the_request(self, db) -> None:
+        # The database's now() is the transaction start, before any jitter
+        # wait; the stored time must be when the request went out.
+        sent_at = datetime(2026, 12, 16, 15, 0, 17, tzinfo=UTC)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"usage": {}}, request=request)
+
+        with db.connect() as conn:
+            ProbeRunner(
+                provider="openai",
+                base_url="http://testserver/openai",
+                api_key="probe-key",
+                model="gpt-4o-mini",
+                transport=httpx.MockTransport(handler),
+                conn=conn,
+                clock=lambda: sent_at,
+            ).probe_once()
+            stored = conn.execute(text("SELECT probed_at FROM probe_result")).scalar_one()
+        assert stored == sent_at
 
 
 @pytest.fixture()
