@@ -11,6 +11,7 @@ a run is never attributed to a different provider.
 """
 
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -76,11 +77,14 @@ def record_raw_payload(
     )
 
 
-def log_unknown_fields(provider: str, count: int) -> None:
-    """Warn when a provider's responses carried fields the normalizer does not know."""
+def log_unknown_fields(provider: str, endpoint: str, count: int) -> None:
+    """Warn when an endpoint's responses carried fields the normalizer does not know."""
     if count:
         logger.warning(
-            "%s usage responses carried %d unknown fields; see raw_payload", provider, count
+            "%s %s responses carried %d unknown fields; see raw_payload",
+            provider,
+            endpoint,
+            count,
         )
 
 
@@ -394,10 +398,33 @@ def run_collection(
     This is the thin runner that ties fetch + upsert + record together so
     every collect cycle lands in collector_run and raw_payload.
     """
+    return _record_fetch(
+        conn,
+        source,
+        kind="usage",
+        endpoint=source.usage_endpoint,
+        window=window,
+        fetch=lambda: source.fetch_usage(window, bucket_width=bucket_width),
+        upsert=upsert_usage_rows,
+    )
+
+
+def _record_fetch(
+    conn: Connection,
+    source: UsageSource,
+    *,
+    kind: str,
+    endpoint: str,
+    window: tuple[str | int, str | int],
+    fetch: Callable[[], tuple[list[dict[str, Any]], int]],
+    upsert: Callable[[Connection, list[dict[str, Any]]], int],
+) -> int:
+    """Run one fetch, upsert its rows, store its pages, and record it as `<provider>.<kind>`."""
     start, end = window
+    run_source = f"{source.provider}.{kind}"
     try:
-        rows, unknown = source.fetch_usage(window, bucket_width=bucket_width)
-        upsert_usage_rows(conn, rows)
+        rows, unknown = fetch()
+        upsert(conn, rows)
         for page in source.raw_pages:
             record_raw_payload(
                 conn,
@@ -406,10 +433,10 @@ def run_collection(
                 params=page.params,
                 body=page.body,
             )
-        log_unknown_fields(source.provider, unknown)
+        log_unknown_fields(source.provider, endpoint, unknown)
         record_collector_run(
             conn,
-            source=f"{source.provider}.usage",
+            source=run_source,
             window_start=start,
             window_end=end,
             rows_written=len(rows),
@@ -420,7 +447,7 @@ def run_collection(
     except Exception as exc:
         record_collector_run(
             conn,
-            source=f"{source.provider}.usage",
+            source=run_source,
             window_start=start,
             window_end=end,
             rows_written=0,

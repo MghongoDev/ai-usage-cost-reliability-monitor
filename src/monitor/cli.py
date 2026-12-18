@@ -284,7 +284,7 @@ def backfill(
                 source = _usage_source(provider)
                 rows, unknown = source.fetch_usage(window, bucket_width="1h")
                 upsert_usage_rows(conn, rows)
-                log_unknown_fields(provider, unknown)
+                log_unknown_fields(provider, source.usage_endpoint, unknown)
                 record_collector_run(
                     conn,
                     source="backfill",
