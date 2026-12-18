@@ -35,6 +35,9 @@ GROUP BY source
 def absence_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
     """One finding per listed source with no successful run within max_age."""
     sources = [str(s) for s in params.get("sources", [])]
+    if not sources:
+        # The list says what should exist; an empty one would watch nothing.
+        raise ValueError("the absence rule needs a non-empty `sources` list")
     setting = str(params.get("max_age", DEFAULT_MAX_AGE))
     max_age = parse_duration(setting)
     last = {

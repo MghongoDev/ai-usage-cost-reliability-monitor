@@ -83,6 +83,7 @@ class TestAbsence:
         assert stale_subjects(db, params) == ["anthropic.usage"]
 
     def test_backfill_runs_never_count(self, db) -> None:
+        # `monitor backfill` records its runs with source "backfill" (cli.py).
         run(db, "backfill", NOW - timedelta(minutes=5))
         params = {"sources": ["anthropic.usage"], "max_age": "1h"}
         assert stale_subjects(db, params) == ["anthropic.usage"]
@@ -104,6 +105,13 @@ class TestAbsence:
             "Collector source openai.cost has no successful run within 1h"
             " (last at 2026-12-18T10:00:00+00:00)"
         )
+
+    @pytest.mark.parametrize("params", [{}, {"sources": []}])
+    def test_a_rule_with_no_sources_fails_instead_of_checking_nothing(
+        self, db, params: dict
+    ) -> None:
+        with db.connect() as conn, pytest.raises(ValueError, match="sources"):
+            absence_rule(conn, params, NOW)
 
 
 def skip(db, provider: str, at: datetime, reason: str = "spend_cap") -> None:
