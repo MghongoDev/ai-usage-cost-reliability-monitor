@@ -25,7 +25,9 @@ services:
     ports:
       - "8001:8001"
     environment:
-      MONITOR_SEED: "42"
+      # The seed and the scenarios the simulator injects (#38, ADR-0010).
+      SEED: "42"
+      SCENARIOS_FILE: scenarios.yaml
     depends_on:
       postgres:
         condition: service_healthy

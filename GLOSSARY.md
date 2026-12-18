@@ -115,8 +115,15 @@ are absent. Do not call it a mock or a fake API.
 
 **Scenario**
 A labelled fault the simulator injects, written in `scenarios.yaml` with a
-start, a duration, and ground truth. Do not call it a test case or a
-simulation.
+start, a duration, ground truth and one effect. Its window runs from the
+start until start plus duration. A usage effect changes the usage buckets
+that start inside the window; an outage changes the requests that arrive
+inside it (ADR-0010). Do not call it a test case or a simulation.
+
+**Clean baseline**
+The data the simulator serves for a seed with no scenarios. Outside every
+scenario window, the simulator's responses match it. Not the usage anomaly
+rule's Baseline, which is a key's own history.
 
 **Cycle**
 One full pass of collect, probe, rule evaluation, and raw payload pruning. Locally a cycle runs

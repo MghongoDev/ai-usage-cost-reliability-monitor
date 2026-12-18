@@ -7,6 +7,8 @@ COPY pyproject.toml README.md .python-version ./
 RUN uv sync --no-dev --no-install-project
 
 COPY src/ src/
+# The scenarios the simulator injects (#38, ADR-0010).
+COPY scenarios.yaml ./
 RUN uv sync --no-dev
 
 EXPOSE 8001

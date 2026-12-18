@@ -1,0 +1,50 @@
+# The incidents the simulator injects (#38, ADR-0010).
+#
+# A scenario's window runs from `start` until start plus `duration`.
+# Usage effects apply to usage buckets that start inside the window; outage
+# effects apply to requests that arrive inside it. The windows do not overlap,
+# so each incident's alerts can be traced back to one scenario.
+# docs/reference/scenarios.md describes every effect and its fields.
+
+scenarios:
+  - name: runaway_loop
+    start: 2026-10-01T12:00:00Z
+    duration: 3h
+    ground_truth: One Anthropic key uses about 10x its usual tokens for 3 hours.
+    effect: {type: usage_spike, provider: anthropic, key: apikey_01, multiplier: 10}
+
+  - name: new_model
+    start: 2026-10-05T00:00:00Z
+    duration: 1d
+    ground_truth: A model the provider never served before appears on an existing key.
+    effect: {type: new_model, provider: anthropic, key: apikey_02, model: claude-opus-6}
+
+  - name: provider_outage
+    start: 2026-10-08T10:00:00Z
+    duration: 3h
+    ground_truth: Anthropic's message endpoint answers 5xx or times out for 3 hours.
+    effect: {type: probe_outage, provider: anthropic, timeout_share: 0.3, delay_seconds: 35}
+
+  - name: collector_outage
+    start: 2026-10-09T00:00:00Z
+    duration: 6h
+    ground_truth: OpenAI's usage and cost endpoints answer 503 for 6 hours, so its data goes stale.
+    effect: {type: collector_outage, provider: openai}
+
+  - name: dormant_key_wakes
+    start: 2026-10-12T09:00:00Z
+    duration: 6h
+    ground_truth: An Anthropic key that has never been used starts reporting usage.
+    effect: {type: dormant_key_wake, provider: anthropic, key: apikey_05}
+
+  - name: cache_hit_collapse
+    start: 2026-10-13T00:00:00Z
+    duration: 12h
+    ground_truth: After a prompt change, Anthropic cache reads drop to zero and uncached input rises.
+    effect: {type: cache_hit_collapse, provider: anthropic}
+
+  - name: slow_usage_drift
+    start: 2026-10-15T00:00:00Z
+    duration: 14d
+    ground_truth: OpenAI usage drifts upward, reaching about 1.5x after two weeks.
+    effect: {type: usage_drift, provider: openai, multiplier: 1.5}

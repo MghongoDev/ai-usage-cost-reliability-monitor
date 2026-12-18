@@ -5,16 +5,21 @@ against something faithful: auth headers, per-bucket-width window limits,
 page-token pagination, empty buckets for idle intervals, and null dimensions
 for console/default-scope usage.
 
-Issue: #36 (pagination and window limits). ADR: 0004.
+Usage is drawn from the app's seed, then changed by the scenarios whose window
+holds each bucket; a collector outage refuses usage and cost requests.
+
+Issues: #36 (pagination and window limits), #38 (seed and scenarios).
+ADRs: 0004, 0010.
 """
 
-import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from monitor.simulator.constants import VERSION
+from monitor.simulator.effects import apply_usage_effects
+from monitor.simulator.outages import apply_collector_outage
 from monitor.simulator.paging import (
     ANTHROPIC_COST_PAGE_LIMITS,
     USAGE_PAGE_LIMITS,
@@ -24,6 +29,7 @@ from monitor.simulator.paging import (
     page_size,
     paginate,
 )
+from monitor.simulator.state import SimulatorState, simulator_state
 
 anthropic_router = APIRouter()
 
@@ -45,10 +51,9 @@ def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
 
 
-def _activity_for(hour_utc: datetime) -> bool:
+def _activity_for(sim: SimulatorState, hour_utc: datetime) -> bool:
     """Deterministic pseudo-activity: business hours on weekdays, quiet nights."""
-    seed = int(hour_utc.strftime("%Y%m%d%H"))
-    rng = random.Random(seed)
+    rng = sim.rng(hour_utc, "active")
     hour = hour_utc.hour
     weekday = hour_utc.weekday()
     if weekday >= 5:  # weekend
@@ -56,6 +61,49 @@ def _activity_for(hour_utc: datetime) -> bool:
     if 9 <= hour <= 17:  # business hours
         return rng.random() < 0.85
     return rng.random() < 0.2
+
+
+def key_row(sim: SimulatorState, hour: datetime, key: str) -> dict[str, Any]:
+    """The usage one key reports for one hour, drawn from the seed."""
+    return {
+        "api_key_id": key,
+        "workspace_id": sim.rng(hour, f"{key}s").choice(_WORKSPACES),
+        "model": sim.rng(hour, f"{key}m").choice(_MODELS),
+        "uncached_input_tokens": sim.rng(hour, f"{key}u").randint(50, 500),
+        "cache_read_input_tokens": sim.rng(hour, f"{key}c").randint(0, 200),
+        "output_tokens": sim.rng(hour, f"{key}o").randint(20, 200),
+        "cache_creation": {
+            "ephemeral_5m_input_tokens": sim.rng(hour, f"{key}c5").randint(0, 50),
+            "ephemeral_1h_input_tokens": sim.rng(hour, f"{key}c1").randint(0, 20),
+        },
+        "server_tool_use": {"web_search_requests": 0},
+    }
+
+
+def _console_row(sim: SimulatorState, hour: datetime) -> dict[str, Any]:
+    """Console usage carries a null api_key_id."""
+    return {
+        "api_key_id": None,
+        "workspace_id": sim.rng(hour, "cs").choice(_WORKSPACES),
+        "model": sim.rng(hour, "cm").choice(_MODELS),
+        "uncached_input_tokens": sim.rng(hour, "cu").randint(5, 50),
+        "cache_read_input_tokens": 0,
+        "output_tokens": sim.rng(hour, "co").randint(2, 20),
+        "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0,
+        },
+    }
+
+
+def _baseline(sim: SimulatorState, hour: datetime) -> list[dict[str, Any]]:
+    """The clean usage for one hour: each active key, then console usage."""
+    if not _activity_for(sim, hour):
+        return []
+    results = [key_row(sim, hour, key) for key in _KEYS if sim.rng(hour, key).random() < 0.6]
+    if sim.rng(hour, "console").random() < 0.3:
+        results.append(_console_row(sim, hour))
+    return results
 
 
 @anthropic_router.get("/v1/organizations/usage_report/messages")
@@ -68,8 +116,10 @@ def usage_report_messages(
     limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(x_api_key, anthropic_version)
+    apply_collector_outage(sim, "anthropic")
     check_width(bucket_width, USAGE_PAGE_LIMITS)
 
     start = _parse_ts(starting_at)
@@ -84,51 +134,7 @@ def usage_report_messages(
     cursor = start
     while cursor < end:
         bucket_end = cursor + step
-        results = []
-        if _activity_for(cursor):
-            # One result per active (key, model) pair; console usage has a null key.
-            for key in _KEYS:
-                if random.Random(f"{cursor:%Y%m%d%H}{key}").random() < 0.6:
-                    model = random.Random(f"{cursor:%Y%m%d%H}{key}m").choice(_MODELS)
-                    uncached = random.Random(f"{cursor:%Y%m%d%H}{key}u").randint(50, 500)
-                    cached = random.Random(f"{cursor:%Y%m%d%H}{key}c").randint(0, 200)
-                    output = random.Random(f"{cursor:%Y%m%d%H}{key}o").randint(20, 200)
-                    cache_5m = random.Random(f"{cursor:%Y%m%d%H}{key}c5").randint(0, 50)
-                    cache_1h = random.Random(f"{cursor:%Y%m%d%H%H}{key}c1").randint(0, 20)
-                    scope = random.Random(f"{cursor:%Y%m%d%H}{key}s").choice(_WORKSPACES)
-                    results.append(
-                        {
-                            "api_key_id": key,
-                            "workspace_id": scope,
-                            "model": model,
-                            "uncached_input_tokens": uncached,
-                            "cache_read_input_tokens": cached,
-                            "output_tokens": output,
-                            "cache_creation": {
-                                "ephemeral_5m_input_tokens": cache_5m,
-                                "ephemeral_1h_input_tokens": cache_1h,
-                            },
-                            "server_tool_use": {"web_search_requests": 0},
-                        }
-                    )
-            # Console usage: null api_key_id
-            if random.Random(f"{cursor:%Y%m%d%H}console").random() < 0.3:
-                results.append(
-                    {
-                        "api_key_id": None,
-                        "workspace_id": random.Random(f"{cursor:%Y%m%d%H}cs").choice(_WORKSPACES),
-                        "model": random.Random(f"{cursor:%Y%m%d%H}cm").choice(_MODELS),
-                        "uncached_input_tokens": random.Random(f"{cursor:%Y%m%d%H}cu").randint(
-                            5, 50
-                        ),
-                        "cache_read_input_tokens": 0,
-                        "output_tokens": random.Random(f"{cursor:%Y%m%d%H}co").randint(2, 20),
-                        "cache_creation": {
-                            "ephemeral_5m_input_tokens": 0,
-                            "ephemeral_1h_input_tokens": 0,
-                        },
-                    }
-                )
+        results = apply_usage_effects(sim, "anthropic", cursor, _baseline(sim, cursor), key_row)
         buckets.append(
             {
                 "starting_at": cursor.isoformat().replace("+00:00", "Z"),
@@ -151,8 +157,10 @@ def cost_report(
     limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(x_api_key, anthropic_version)
+    apply_collector_outage(sim, "anthropic")
     if bucket_width != "1d":
         raise HTTPException(status_code=400, detail="cost_report only supports bucket_width=1d")
 

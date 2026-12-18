@@ -56,6 +56,9 @@ for a working example.
   The self-check alerts for stale collectors and the probe spend cap follow
   [ADR-0009](docs/adr/0009-monitor-self-check-alerts.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
+- `scenarios.yaml` — the incidents the simulator injects
+  ([scenarios reference](docs/reference/scenarios.md),
+  [ADR-0010](docs/adr/0010-scenario-windows-and-effects.md)).
 - `migrations/` — Alembic migrations for the database schema.
 - `rules.yaml` — the rules the `rules` command evaluates, each with its
   lifecycle settings and runbook ([ADR-0003](docs/adr/0003-alert-lifecycle.md)).
@@ -79,6 +82,7 @@ Copy `.env.example` to `.env` and edit the values. The fields that matter most:
 | `SLACK_WEBHOOK_URL` | Where alerts are posted; empty means the console sink | empty |
 | `HEALTHCHECKS_PING_URL` | Dead-man's switch URL (unused). The scheduler's notify job pings healthchecks via the repository secret `HEALTHCHECKS_IO_URL`. | empty |
 | `SEED` | Simulator seed for reproducible data | `42` |
+| `SCENARIOS_FILE` | The scenarios the simulator injects | `scenarios.yaml` |
 
 See [Configuration reference](docs/reference/config.md) for the full list and the
 environment file.

@@ -97,6 +97,14 @@ by its exact name, and fires when one has no successful run within an hour.
 Backfill runs never count. The probe cap alert holds for the UTC day the cap
 was reached, since the cap only resets at midnight UTC.
 
+## ADR 0010: How the simulator applies scenarios
+
+- Source: `docs/adr/0010-scenario-windows-and-effects.md`
+
+Scenarios live in `scenarios.yaml`. Usage effects change the buckets that
+start inside a window; outages change the requests that arrive inside it,
+by the clock the simulator is given. Every random draw includes the seed.
+
 ## Index
 
 | ADR | Decision |
@@ -110,6 +118,7 @@ was reached, since the cap only resets at midnight UTC.
 | 0007 | Inventory and governance rules |
 | 0008 | A failed fetch's collector_run row outlives the cycle's rollback |
 | 0009 | Monitor self-check alerts |
+| 0010 | How the simulator applies scenarios |
 
 ## Related
 
