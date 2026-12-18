@@ -145,8 +145,8 @@ A model with no row in the price table. Its estimated cost shows as unpriced,
 never as zero.
 
 **Stale**
-A collector source whose newest successful run is older than `max_age` (1
-hour), or that has never had one. The rule judges each source on its own, by
+A collector source whose newest successful run is older than the staleness
+rule's `max_age`, or that has never had one. The rule judges each source on its own, by
 its exact name (ADR-0009). Stale data counts as unknown, never as zero usage.
 
 **Self-check alert**
