@@ -163,3 +163,49 @@ def test_prune_raw_deletes_old_cost_pages(db, monkeypatch: pytest.MonkeyPatch) -
             {"endpoint": AnthropicUsageSource.cost_endpoint},
         ).scalar_one()
     assert left == 0
+
+
+class BrokenCostSimulator(DriftingSimulator):
+    """Forwards to the simulator and drops the amount from each cost result."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        resp = self.sim.request(
+            request.method,
+            request.url.path,
+            params=list(request.url.params.multi_items()),
+            headers=dict(request.headers),
+        )
+        body = resp.json()
+        if request.url.path.endswith(self.cost_endpoint):
+            for bucket in body["data"]:
+                for result in bucket["results"]:
+                    del result["amount"]
+        return httpx.Response(resp.status_code, json=body, request=request)
+
+
+def test_a_failed_cost_fetch_still_writes_its_row(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    broken = BrokenCostSimulator(AnthropicUsageSource.cost_endpoint)
+    monkeypatch.setattr(
+        cli.anthropic,
+        "AnthropicUsageSource",
+        lambda **_: AnthropicUsageSource(
+            base_url="http://sim/anthropic",
+            admin_key="test-key",
+            transport=httpx.MockTransport(broken),
+        ),
+    )
+
+    result = CliRunner().invoke(cli.app, ["collect", "--provider", "anthropic"])
+
+    assert result.exit_code != 0
+    with db.connect() as conn:
+        run = conn.execute(
+            text("SELECT success, rows_written, error FROM collector_run WHERE source = :s"),
+            {"s": "anthropic.cost"},
+        ).one()
+        usage_rows = conn.execute(text("SELECT count(*) FROM usage_fact")).scalar_one()
+    assert run.success is False
+    assert run.rows_written == 0
+    assert "amount" in run.error
+    # The cycle's data stays all-or-nothing: the usage rows roll back (ADR-0008).
+    assert usage_rows == 0

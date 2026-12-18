@@ -434,7 +434,11 @@ def _record_fetch(
     fetch: Callable[[], tuple[list[dict[str, Any]], int]],
     upsert: Callable[[Connection, list[dict[str, Any]]], int],
 ) -> int:
-    """Run one fetch, upsert its rows, store its pages, and record it as `<provider>.<kind>`."""
+    """Run one fetch, upsert its rows, store its pages, and record it as `<provider>.<kind>`.
+
+    A failed fetch writes its collector_run row on a separate connection, so the
+    row survives the rollback of the cycle that called it (ADR-0008).
+    """
     start, end = window
     run_source = f"{source.provider}.{kind}"
     try:
@@ -460,13 +464,16 @@ def _record_fetch(
         )
         return len(rows)
     except Exception as exc:
-        record_collector_run(
-            conn,
-            source=run_source,
-            window_start=start,
-            window_end=end,
-            rows_written=0,
-            success=False,
-            error=str(exc),
-        )
+        # The caller rolls back the cycle's data, so the failure row goes on its
+        # own connection and commits even though the rest does not (ADR-0008).
+        with conn.engine.begin() as own:
+            record_collector_run(
+                own,
+                source=run_source,
+                window_start=start,
+                window_end=end,
+                rows_written=0,
+                success=False,
+                error=str(exc),
+            )
         raise
