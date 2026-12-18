@@ -98,7 +98,7 @@ def test_forty_days_of_daily_usage_is_chunked_at_31_days(sim: TestClient, make) 
 
 def test_anthropic_costs_cover_a_forty_day_window(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
-    rows = anthropic(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=40))))
+    rows, _ = anthropic(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=40))))
     # The simulator bills each of its 3 workspaces once a day; chunks of 31 and 9 days.
     assert len(rows) == 40 * 3
     assert len(seen) == 2
@@ -106,7 +106,7 @@ def test_anthropic_costs_cover_a_forty_day_window(sim: TestClient) -> None:
 
 def test_openai_costs_cover_a_ten_day_window(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
-    rows = openai(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=10))))
+    rows, _ = openai(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=10))))
     # The simulator bills each of its 3 projects once a day; one request.
     assert len(rows) == 10 * 3
     assert len(seen) == 1
@@ -131,7 +131,9 @@ def test_usage_pages_are_followed_to_the_end(sim: TestClient, make) -> None:
 
 def test_cost_pages_are_followed_to_the_end(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
-    rows = openai(sim, seen, page_size=7).fetch_costs((iso(START), iso(START + timedelta(days=10))))
+    rows, _ = openai(sim, seen, page_size=7).fetch_costs(
+        (iso(START), iso(START + timedelta(days=10)))
+    )
     assert len(rows) == 10 * 3
     assert len(seen) == 2
 

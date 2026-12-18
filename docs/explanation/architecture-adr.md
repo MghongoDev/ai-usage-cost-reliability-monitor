@@ -80,6 +80,14 @@ stored history, and unused key alerts against the latest snapshot. Each rule
 stays quiet until the provider has enough history, so an empty database does
 not alert on every key. The windows are 14 days, inside the 30-day retention.
 
+## ADR 0008: A failed fetch's collector_run row outlives the cycle's rollback
+
+- Source: `docs/adr/0008-failed-fetch-rows-outlive-the-cycle-rollback.md`
+
+A collect cycle keeps its data all-or-nothing. When a usage or cost fetch
+fails, the runner writes its `collector_run` row on a separate connection, so
+the failure stays on record after the cycle's transaction rolls back.
+
 ## Index
 
 | ADR | Decision |
@@ -91,6 +99,7 @@ not alert on every key. The windows are 14 days, inside the 30-day retention.
 | 0005 | Probe keys, the daily probe spend cap and the probe schedule |
 | 0006 | The per-key usage anomaly score |
 | 0007 | Inventory and governance rules |
+| 0008 | A failed fetch's collector_run row outlives the cycle's rollback |
 
 ## Related
 

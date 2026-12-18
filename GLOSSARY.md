@@ -95,11 +95,18 @@ A provider response body stored as fetched, one row per page, so schema
 drift can be investigated later. `prune-raw` deletes them after the
 retention period (14 days by default; ADR-0004).
 
+**Collector run**
+One fetch from one provider endpoint, recorded as a row in `collector_run`.
+Its source names the provider and the kind of fetch: `anthropic.usage`,
+`openai.cost`, and so on. A backfill records its runs as `backfill`. A failed
+fetch keeps its row even though the cycle's data rolls back (ADR-0008).
+
 **Unknown field**
-A field in a provider response that the normalizer does not recognize. Each
-collector run stores the count of them and logs a warning when it is above
-zero. A rising count means a provider has changed the shape of its
-responses.
+A field in a provider response that the normalizer does not recognize. Usage
+and cost responses are both checked, at every level of the response. Each
+collector run stores the count of them and logs a warning, naming the
+provider and endpoint, when it is above zero. A rising count means a
+provider has changed the shape of its responses.
 
 **Simulator**
 The FastAPI service that mimics both providers' admin and message endpoints and

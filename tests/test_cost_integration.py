@@ -79,7 +79,7 @@ class TestCostCollection:
             admin_key="test-key",
             transport=httpx.MockTransport(lambda r: _anthropic_cost_response()),
         )
-        rows = source.fetch_costs(("2026-10-14T00:00:00Z", "2026-10-15T00:00:00Z"))
+        rows, _ = source.fetch_costs(("2026-10-14T00:00:00Z", "2026-10-15T00:00:00Z"))
         with db.begin() as conn:
             upsert_cost_rows(conn, rows)
             count = conn.execute(text("SELECT count(*) FROM cost_fact")).scalar_one()
@@ -91,7 +91,7 @@ class TestCostCollection:
             admin_key="test-key",
             transport=httpx.MockTransport(lambda r: _openai_cost_response()),
         )
-        rows = source.fetch_costs((1729000000, 1729086400))
+        rows, _ = source.fetch_costs((1729000000, 1729086400))
         with db.begin() as conn:
             upsert_cost_rows(conn, rows)
             count = conn.execute(text("SELECT count(*) FROM cost_fact")).scalar_one()

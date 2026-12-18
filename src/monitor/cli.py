@@ -34,7 +34,7 @@ from monitor.db.upsert import (
     prune_raw_payloads,
     record_collector_run,
     run_collection,
-    upsert_cost_rows,
+    run_cost_collection,
     upsert_key_inventory_rows,
     upsert_price_rows,
     upsert_usage_rows,
@@ -113,7 +113,7 @@ def _collect_provider(conn: SAConnection, provider: str, days: int) -> None:
     start = end - timedelta(days=days)
     window = (start.isoformat(), end.isoformat())
     rows = run_collection(conn, source, window)
-    cost_rows = upsert_cost_rows(conn, source.fetch_costs(window))
+    cost_rows = run_cost_collection(conn, source, window)
     key_rows = upsert_key_inventory_rows(conn, source.list_keys())
     typer.echo(
         f"[collect] {provider}: wrote {rows} usage rows, {cost_rows} cost rows, {key_rows} key rows"
@@ -284,7 +284,7 @@ def backfill(
                 source = _usage_source(provider)
                 rows, unknown = source.fetch_usage(window, bucket_width="1h")
                 upsert_usage_rows(conn, rows)
-                log_unknown_fields(provider, unknown)
+                log_unknown_fields(provider, source.usage_endpoint, unknown)
                 record_collector_run(
                     conn,
                     source="backfill",

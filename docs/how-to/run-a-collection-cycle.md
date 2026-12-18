@@ -36,15 +36,21 @@ the control plane. Use it for a first run, not for repeated cycles.
 uv run monitor collect --provider all --days 1
 ```
 
-Fetches the trailing day of usage and inventory from the configured
-providers. With the simulator the data is the same every time, because the
+Fetches the trailing day of usage, cost and key inventory from the
+configured providers. With the simulator the data is the same every time, because the
 seed is fixed.
 
 If a provider answers 429 or 5xx, collect retries up to five attempts. Any
 other 4xx, a network error, or a Retry-After over 60 seconds stops the run at
-once, and `collector_run.error` holds the error message. The next cycle
-re-pulls the same window. To check for schema drift, read `collector_run.unknown_fields`.
-ADR-0004 explains the retry and chunking rules.
+once, and `collector_run.error` holds the error message. A response missing a
+required field, such as a cost result with no amount, also stops the run, and
+the error names the field. The cycle's data rolls back, but the failed
+`collector_run` row stays (ADR-0008). The next cycle re-pulls the same window.
+
+To check for schema drift, read `collector_run.unknown_fields`. Each usage
+fetch and each cost fetch writes its own row, with `source` set to
+`<provider>.usage` or `<provider>.cost`. ADR-0004 explains the retry and
+chunking rules.
 
 ### probe
 
@@ -83,7 +89,8 @@ and prints how many it deleted. See ADR-0004.
 ## What changes in the database
 
 - `usage_fact` gains new buckets.
-- `collector_run` gains a row per provider, with its unknown field count.
+- `collector_run` gains a `<provider>.usage` and a `<provider>.cost` row per
+  provider, each with its unknown field count. A failed fetch keeps its row.
 - `raw_payload` gains a row per page fetched and loses rows past retention.
 - `probe_result` gains a row per provider that was due a probe.
 - `probe_skip` gains a row per probe the spend cap stopped.
