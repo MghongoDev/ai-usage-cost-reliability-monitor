@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
+from monitor.simulator.effects import apply_usage_effects
 from monitor.simulator.paging import (
     OPENAI_COST_PAGE_LIMITS,
     USAGE_PAGE_LIMITS,
@@ -116,7 +117,7 @@ def usage_completions(
     cursor = start
     while cursor < end:
         bucket_end = cursor + step
-        results = _baseline(sim, cursor)
+        results = apply_usage_effects(sim, "openai", cursor, _baseline(sim, cursor), key_row)
         buckets.append(
             {
                 "start_time": int(cursor.timestamp()),
