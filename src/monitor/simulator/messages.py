@@ -9,6 +9,9 @@ counts so a probe can store them and estimate its spend.
 Input tokens are estimated at one token per four characters of message text,
 plus a fixed overhead per message; the reply is always "ok", one token.
 
+During a provider outage scenario, requests fail or wait past the probe
+timeout (#38, ADR-0010; see monitor.simulator.outages).
+
 Issue: #37. ADR: 0005.
 """
 
@@ -17,10 +20,12 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
 from monitor.simulator.constants import VERSION
+from monitor.simulator.outages import apply_probe_outage
+from monitor.simulator.state import SimulatorState, simulator_state
 
 ANTHROPIC_MODELS = ("claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5-5")
 OPENAI_MODELS = ("gpt-4o", "gpt-4o-mini", "o3-mini")
@@ -57,12 +62,14 @@ def anthropic_messages(
     request: MessageRequest,
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     if not x_api_key:
         raise HTTPException(status_code=401, detail="x-api-key header required")
     if anthropic_version != VERSION:
         raise HTTPException(status_code=400, detail=f"anthropic-version must be {VERSION}")
     _check_model(request.model, ANTHROPIC_MODELS)
+    apply_probe_outage(sim, "anthropic")
     return {
         "id": f"msg_{uuid.uuid4().hex[:24]}",
         "type": "message",
@@ -81,10 +88,12 @@ def anthropic_messages(
 def openai_chat_completions(
     request: MessageRequest,
     authorization: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authorization: Bearer <key> required")
     _check_model(request.model, OPENAI_MODELS)
+    apply_probe_outage(sim, "openai")
     prompt_tokens = _input_tokens(request.messages)
     completion_tokens = min(REPLY_TOKENS, request.max_tokens)
     return {

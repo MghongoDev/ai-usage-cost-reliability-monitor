@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from monitor.simulator.constants import VERSION
 from monitor.simulator.effects import apply_usage_effects
+from monitor.simulator.outages import apply_collector_outage
 from monitor.simulator.paging import (
     ANTHROPIC_COST_PAGE_LIMITS,
     USAGE_PAGE_LIMITS,
@@ -114,6 +115,7 @@ def usage_report_messages(
     sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(x_api_key, anthropic_version)
+    apply_collector_outage(sim, "anthropic")
     check_width(bucket_width, USAGE_PAGE_LIMITS)
 
     start = _parse_ts(starting_at)
@@ -151,8 +153,10 @@ def cost_report(
     limit: int | None = Query(None),
     x_api_key: str | None = Header(None),
     anthropic_version: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(x_api_key, anthropic_version)
+    apply_collector_outage(sim, "anthropic")
     if bucket_width != "1d":
         raise HTTPException(status_code=400, detail="cost_report only supports bucket_width=1d")
 

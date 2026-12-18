@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from monitor.simulator.effects import apply_usage_effects
+from monitor.simulator.outages import apply_collector_outage
 from monitor.simulator.paging import (
     OPENAI_COST_PAGE_LIMITS,
     USAGE_PAGE_LIMITS,
@@ -103,6 +104,7 @@ def usage_completions(
     sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(authorization)
+    apply_collector_outage(sim, "openai")
     check_width(bucket_width, USAGE_PAGE_LIMITS)
 
     start = _parse_ts(start_time)
@@ -139,8 +141,10 @@ def costs(
     page: str | None = Query(None),
     limit: int | None = Query(None),
     authorization: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(authorization)
+    apply_collector_outage(sim, "openai")
     if bucket_width != "1d":
         raise HTTPException(status_code=400, detail="costs only supports bucket_width=1d")
 
