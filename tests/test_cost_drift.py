@@ -139,30 +139,35 @@ def test_every_cost_page_lands_in_raw_payload(
     assert all("billing_region" in r for b in bodies for d in b["data"] for r in d["results"])
 
 
-def test_prune_raw_deletes_old_cost_pages(db, monkeypatch: pytest.MonkeyPatch) -> None:
+def cost_page_count(db, provider: str) -> int:
+    with db.connect() as conn:
+        return conn.execute(
+            text("SELECT count(*) FROM raw_payload WHERE endpoint = :endpoint"),
+            {"endpoint": SOURCES[provider].cost_endpoint},
+        ).scalar_one()
+
+
+def test_prune_raw_deletes_old_cost_pages_and_keeps_fresh_ones(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
     wire(monkeypatch, "anthropic")
     CliRunner().invoke(cli.app, ["collect", "--provider", "anthropic"])
+    old = cost_page_count(db, "anthropic")
+    assert old > 0
     days = settings.raw_payload_retention_days
     with db.begin() as conn:
-        stored = conn.execute(
-            text("SELECT count(*) FROM raw_payload WHERE endpoint = :endpoint"),
-            {"endpoint": AnthropicUsageSource.cost_endpoint},
-        ).scalar_one()
-        assert stored > 0
         conn.execute(
             text("UPDATE raw_payload SET fetched_at = :old"),
             {"old": NOW - timedelta(days=days + 1)},
         )
+    # A second cycle stores fresh pages, inside the retention period.
+    CliRunner().invoke(cli.app, ["collect", "--provider", "anthropic"])
+    assert cost_page_count(db, "anthropic") == 2 * old
 
     result = CliRunner().invoke(cli.app, ["prune-raw"])
 
     assert result.exit_code == 0, result.output
-    with db.connect() as conn:
-        left = conn.execute(
-            text("SELECT count(*) FROM raw_payload WHERE endpoint = :endpoint"),
-            {"endpoint": AnthropicUsageSource.cost_endpoint},
-        ).scalar_one()
-    assert left == 0
+    assert cost_page_count(db, "anthropic") == old
 
 
 class BrokenCostSimulator(DriftingSimulator):
@@ -183,25 +188,29 @@ class BrokenCostSimulator(DriftingSimulator):
         return httpx.Response(resp.status_code, json=body, request=request)
 
 
-def test_a_failed_cost_fetch_still_writes_its_row(db, monkeypatch: pytest.MonkeyPatch) -> None:
-    broken = BrokenCostSimulator(AnthropicUsageSource.cost_endpoint)
+@pytest.mark.parametrize("provider", ["anthropic", "openai"])
+def test_a_failed_cost_fetch_still_writes_its_row(
+    db, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    source_cls = SOURCES[provider]
+    broken = BrokenCostSimulator(source_cls.cost_endpoint)
     monkeypatch.setattr(
-        cli.anthropic,
-        "AnthropicUsageSource",
-        lambda **_: AnthropicUsageSource(
-            base_url="http://sim/anthropic",
+        getattr(cli, provider),
+        source_cls.__name__,
+        lambda **_: source_cls(
+            base_url=f"http://sim/{provider}",
             admin_key="test-key",
             transport=httpx.MockTransport(broken),
         ),
     )
 
-    result = CliRunner().invoke(cli.app, ["collect", "--provider", "anthropic"])
+    result = CliRunner().invoke(cli.app, ["collect", "--provider", provider])
 
     assert result.exit_code != 0
     with db.connect() as conn:
         run = conn.execute(
             text("SELECT success, rows_written, error FROM collector_run WHERE source = :s"),
-            {"s": "anthropic.cost"},
+            {"s": f"{provider}.cost"},
         ).one()
         usage_rows = conn.execute(text("SELECT count(*) FROM usage_fact")).scalar_one()
     assert run.success is False
