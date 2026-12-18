@@ -54,6 +54,12 @@ hours the request asks about.
   must pass a clock that moves through the windows.
 - A daily usage bucket changes only when its midnight start falls inside a
   window, so a window shorter than a day can miss daily buckets.
+- Spec #1 also asks for injectable latency and 429s on the message
+  endpoints. None of the seven scenarios needs them, so no effect returns a
+  429 or adds latency short of the timeout yet. A `rate_limit` or `latency`
+  effect would sit beside `probe_outage`.
+- Cost reports stay fixed, so a runaway loop raises usage and estimated cost
+  but not billed cost.
 - No scenario changes the key inventory. The dormant key is already listed,
   and Anthropic keys carry no last-used time to change.
 - A new effect type needs a model in the loader, a branch where it applies,

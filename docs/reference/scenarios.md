@@ -30,9 +30,11 @@ share a name.
 
 ## Effects
 
-Usage effects change the usage buckets that start inside the window. Outage
-effects change requests that arrive inside the window, by the simulator's
-clock.
+Usage effects change the usage buckets that start inside the window. The
+collectors fetch hourly buckets; a daily bucket changes only when its
+midnight start falls inside a window. Outage effects change requests that
+arrive inside the window, by the simulator's clock. Cost reports do not
+change.
 
 | Type | Kind | Fields | What changes |
 | --- | --- | --- | --- |

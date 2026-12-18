@@ -122,7 +122,8 @@ inside it (ADR-0010). Do not call it a test case or a simulation.
 
 **Clean baseline**
 The data the simulator serves for a seed with no scenarios. Outside every
-scenario window, the simulator's responses match it.
+scenario window, the simulator's responses match it. Not the usage anomaly
+rule's Baseline, which is a key's own history.
 
 **Cycle**
 One full pass of collect, probe, rule evaluation, and raw payload pruning. Locally a cycle runs
