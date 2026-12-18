@@ -1,155 +1,161 @@
-# Scenarios: labelled fault injections for the simulator.
+"""Scenarios: labelled incidents the simulator injects (#38, ADR-0010).
+
+`scenarios.yaml` lists them. Each has a name, a start, a duration, its ground
+truth and one effect. Its window runs from the start until start plus
+duration; nothing inside the effect repeats those times.
+
+A malformed file raises `ScenarioFileError` naming the scenario and the
+problem, so a typo stops the simulator instead of silently dropping an
+incident.
+"""
 
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Literal
 
-# Default scenarios, keyed by name. These are the canonical scenarios used
-# by the backtest harness.
-DEFAULT_SCENARIOS: list[dict[str, Any]] = [
-    {
-        "name": "runaway_loop",
-        "start": "2026-10-01T12:00:00Z",
-        "duration": "2h",
-        "ground_truth": "usage_spike on apikey_01, 10x tokens for ~2 hours",
-        "injectors": [
-            {
-                "type": "usage_spike",
-                "scope": "apikey_01",
-                "multiplier": 10.0,
-                "start": "2026-10-01T12:00:00Z",
-                "end": "2026-10-01T14:00:00Z",
-            }
-        ],
-    },
-    {
-        "name": "new_model_emerges",
-        "start": "2026-10-05T00:00:00Z",
-        "duration": "1d",
-        "ground_truth": "new model appears on an existing key",
-        "injectors": [
-            {
-                "type": "new_entity",
-                "entity_type": "model",
-                "name": "claude-opus-6",
-                "appearing_at": "2026-10-05T00:00:00Z",
-            }
-        ],
-    },
-    {
-        "name": "slow_usage_drift",
-        "start": "2026-10-08T00:00:00Z",
-        "duration": "7d",
-        "ground_truth": "usage drifts upward ~1.5x over two weeks",
-        "injectors": [
-            {
-                "type": "usage_drift",
-                "multiplier": 1.5,
-                "start": "2026-10-08T00:00:00Z",
-                "end": "2026-10-15T00:00:00Z",
-            }
-        ],
-    },
-    {
-        "name": "provider_outage",
-        "start": "2026-10-12T10:00:00Z",
-        "duration": "3h",
-        "ground_truth": "probe 5xx and timeouts for 3 hours",
-        "injectors": [
-            {
-                "type": "probe_outage",
-                "start": "2026-10-12T10:00:00Z",
-                "end": "2026-10-12T13:00:00Z",
-            }
-        ],
-    },
-    {
-        "name": "collector_outage",
-        "start": "2026-10-14T00:00:00Z",
-        "duration": "6h",
-        "ground_truth": "collector stale data for 6 hours",
-        "injectors": [
-            {
-                "type": "collector_outage",
-                "start": "2026-10-14T00:00:00Z",
-                "end": "2026-10-14T06:00:00Z",
-            }
-        ],
-    },
-    {
-        "name": "dormant_key_wakes",
-        "start": "2026-10-15T00:00:00Z",
-        "duration": "6h",
-        "ground_truth": "dormant key starts being used",
-        "injectors": [
-            {
-                "type": "dormant_key_wake",
-                "key": "apikey_04",
-                "starts_using": "2026-10-15T00:00:00Z",
-                "duration": "6h",
-            }
-        ],
-    },
-    {
-        "name": "cache_hit_collapse",
-        "start": "2026-10-18T00:00:00Z",
-        "duration": "12h",
-        "ground_truth": "cache-hit collapse after a prompt change",
-        "injectors": [
-            {
-                "type": "cache_hit_collapse",
-                "starts_at": "2026-10-18T00:00:00Z",
-                "duration": "12h",
-            }
-        ],
-    },
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+Provider = Literal["anthropic", "openai"]
+
+_DURATION = re.compile(r"^(\d+)([smhd])$")
+_UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
+
+
+class ScenarioFileError(ValueError):
+    """The scenario file cannot be used as written."""
+
+
+class _Effect(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    provider: Provider
+
+
+class UsageSpike(_Effect):
+    """One key's tokens multiplied: a runaway loop."""
+
+    type: Literal["usage_spike"]
+    key: str
+    multiplier: float = Field(gt=0)
+
+
+class NewModel(_Effect):
+    """One key's usage moves to a model the provider never served before."""
+
+    type: Literal["new_model"]
+    key: str
+    model: str
+
+
+class UsageDrift(_Effect):
+    """Every key's tokens rise steadily, reaching `multiplier` at the window's end."""
+
+    type: Literal["usage_drift"]
+    multiplier: float = Field(gt=0)
+
+
+class ProbeOutage(_Effect):
+    """The message endpoint fails: a share of requests wait past the probe
+    timeout, and the rest get a 5xx."""
+
+    type: Literal["probe_outage"]
+    timeout_share: float = Field(ge=0, le=1)
+    delay_seconds: float = Field(gt=0)
+
+
+class CollectorOutage(_Effect):
+    """The usage and cost endpoints answer 503."""
+
+    type: Literal["collector_outage"]
+
+
+class DormantKeyWake(_Effect):
+    """A key that has never been used starts reporting usage every hour."""
+
+    type: Literal["dormant_key_wake"]
+    key: str
+
+
+class CacheHitCollapse(_Effect):
+    """Cached input tokens become uncached; the input total stays the same."""
+
+    type: Literal["cache_hit_collapse"]
+
+
+Effect = Annotated[
+    UsageSpike
+    | NewModel
+    | UsageDrift
+    | ProbeOutage
+    | CollectorOutage
+    | DormantKeyWake
+    | CacheHitCollapse,
+    Field(discriminator="type"),
 ]
 
 
-def all_scenarios() -> list[dict[str, Any]]:
-    """Return the full list of scenarios."""
-    return DEFAULT_SCENARIOS
+class Scenario(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    start: datetime
+    duration: timedelta
+    ground_truth: str = Field(min_length=1)
+    effect: Effect
+
+    @field_validator("start")
+    @classmethod
+    def _aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("start needs a time zone, such as Z")
+        return value
+
+    @field_validator("duration", mode="before")
+    @classmethod
+    def _parse_duration(cls, value: object) -> timedelta:
+        match = _DURATION.match(str(value))
+        if not match or int(match.group(1)) == 0:
+            raise ValueError(f"duration {value!r} must look like 30m, 3h or 14d")
+        return timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
+
+    @property
+    def end(self) -> datetime:
+        return self.start + self.duration
+
+    def active_at(self, at: datetime) -> bool:
+        return self.start <= at < self.end
 
 
-def get_scenario(scenario_name: str) -> dict[str, Any] | None:
-    """Look up a scenario by name."""
-    for scenario in DEFAULT_SCENARIOS:
-        if scenario["name"] == scenario_name:
-            return scenario
-    return None
+def load_scenarios(path: str | Path) -> list[Scenario]:
+    """Read and check every scenario in a scenarios file."""
+    raw = yaml.safe_load(Path(path).read_text()) or {}
+    entries = raw.get("scenarios") if isinstance(raw, dict) else None
+    if not isinstance(entries, list):
+        raise ScenarioFileError(f"{path}: expected a top-level 'scenarios' list")
+
+    scenarios = []
+    for index, entry in enumerate(entries):
+        name = entry.get("name", f"#{index + 1}") if isinstance(entry, dict) else f"#{index + 1}"
+        try:
+            scenarios.append(Scenario.model_validate(entry))
+        except ValidationError as err:
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}"
+                + (f" (got {e['input']!r})" if e["type"] == "union_tag_invalid" else "")
+                for e in err.errors()
+            )
+            raise ScenarioFileError(f"scenario {name}: {problems}") from err
+
+    names = [s.name for s in scenarios]
+    duplicates = sorted({n for n in names if names.count(n) > 1})
+    if duplicates:
+        raise ScenarioFileError(f"duplicate scenario names: {', '.join(duplicates)}")
+    return scenarios
 
 
-def active_scenarios(now: str) -> list[dict[str, Any]]:
-    """Return the scenarios active at the given time.
-
-    Arguments:
-        now: ISO 8601 timestamp string.
-    """
-    now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(UTC)
-    active = []
-    for scenario in DEFAULT_SCENARIOS:
-        start_dt = datetime.fromisoformat(scenario["start"].replace("Z", "+00:00")).astimezone(UTC)
-        end_dt = start_dt + duration_to_timedelta(scenario.get("duration", "1h"))
-        if start_dt <= now_dt < end_dt:
-            active.append(scenario)
-    return active
-
-
-def duration_to_timedelta(duration: str) -> timedelta:
-    """Parse a duration string like '2h', '3d', '15m' into a timedelta."""
-    match = re.match(r"(\d+)([smhd])", duration)
-    if not match:
-        raise ValueError(f"Invalid duration: {duration}")
-    value = int(match.group(1))
-    unit = match.group(2)
-    if unit == "s":
-        return timedelta(seconds=value)
-    if unit == "m":
-        return timedelta(minutes=value)
-    if unit == "h":
-        return timedelta(hours=value)
-    if unit == "d":
-        return timedelta(days=value)
-    raise ValueError(f"Unknown unit: {unit}")
+def active_scenarios(scenarios: list[Scenario], at: datetime) -> list[Scenario]:
+    """The scenarios whose window contains `at`."""
+    return [s for s in scenarios if s.active_at(at)]

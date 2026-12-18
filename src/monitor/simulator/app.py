@@ -12,9 +12,8 @@ from fastapi import FastAPI
 from monitor.simulator.anthropic import anthropic_router
 from monitor.simulator.messages import anthropic_messages_router, openai_messages_router
 from monitor.simulator.openai import openai_router
-from monitor.simulator.scenarios import active_scenarios
 
-__all__ = ["create_app", "active_scenarios"]
+__all__ = ["create_app"]
 
 
 def create_app() -> FastAPI:

@@ -69,8 +69,7 @@ from monitor.simulator import (
 )
 from monitor.simulator.scenarios import (
     active_scenarios,
-    all_scenarios,
-    get_scenario,
+    load_scenarios,
 )
 
 __all__ = [
@@ -112,6 +111,5 @@ __all__ = [
     "simulator_openai",
     "sim_constants",
     "active_scenarios",
-    "all_scenarios",
-    "get_scenario",
+    "load_scenarios",
 ]
