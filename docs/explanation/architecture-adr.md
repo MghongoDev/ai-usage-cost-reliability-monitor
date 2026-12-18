@@ -85,8 +85,8 @@ not alert on every key. The windows are 14 days, inside the 30-day retention.
 - Source: `docs/adr/0008-failed-fetch-rows-outlive-the-cycle-rollback.md`
 
 A collect cycle keeps its data all-or-nothing. When a usage or cost fetch
-fails, its `collector_run` row is written on a separate connection, so the
-failure stays on record after the cycle's transaction rolls back.
+fails, the runner writes its `collector_run` row on a separate connection, so
+the failure stays on record after the cycle's transaction rolls back.
 
 ## Index
 

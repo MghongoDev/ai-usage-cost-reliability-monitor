@@ -34,7 +34,7 @@ before. This applies to usage fetches and cost fetches alike.
 ## Consequences
 
 - A failed fetch is always on record, with its source, window and error,
-  even though none of the cycle's data was kept.
+  even though the cycle keeps none of its data.
 - A cycle never leaves half its data behind, so reconciliation never
   compares a day's usage against a cost fetch that did not run.
 - A failure costs the whole cycle's data. The next cycle re-pulls the same
