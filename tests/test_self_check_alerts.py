@@ -74,6 +74,8 @@ def test_a_stale_collector_fires_then_resolves_once_it_runs_again(
     for source in SOURCES:
         succeeded(db, source, later)
     rules_at(monkeypatch, later)
+    # resolve_after is 2: one clean evaluation is not enough.
+    assert state(db, "monitor.collector_stale:openai.usage") == "firing"
     rules_at(monkeypatch, later + timedelta(minutes=15))
 
     assert state(db, "monitor.collector_stale:openai.usage") == "resolved"
