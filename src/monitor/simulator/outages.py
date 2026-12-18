@@ -18,16 +18,14 @@ import random
 
 from fastapi import HTTPException
 
-from monitor.simulator.scenarios import ProbeOutage, Provider
+from monitor.simulator.scenarios import CollectorOutage, ProbeOutage, Provider
 from monitor.simulator.state import SimulatorState
 
 
 def apply_probe_outage(sim: SimulatorState, provider: Provider) -> None:
     """Fail or delay a message request if a probe outage is active."""
     now = sim.clock()
-    for scenario in sim.active(provider, "probe_outage", now):
-        effect = scenario.effect
-        assert isinstance(effect, ProbeOutage)
+    for effect in sim.active(provider, ProbeOutage, now):
         if random.Random(f"{sim.seed}:{now.isoformat()}:outage").random() < effect.timeout_share:
             sim.sleep(effect.delay_seconds)
             return
@@ -36,5 +34,5 @@ def apply_probe_outage(sim: SimulatorState, provider: Provider) -> None:
 
 def apply_collector_outage(sim: SimulatorState, provider: Provider) -> None:
     """Refuse a usage or cost request if a collector outage is active."""
-    if sim.active(provider, "collector_outage", sim.clock()):
+    if sim.active(provider, CollectorOutage, sim.clock()):
         raise HTTPException(status_code=503, detail="simulated collector outage")

@@ -11,10 +11,13 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import TypeVar
 
 from fastapi import Request
 
 from monitor.simulator.scenarios import Provider, Scenario, active_scenarios
+
+E = TypeVar("E")
 
 
 def utc_now() -> datetime:
@@ -32,13 +35,14 @@ class SimulatorState:
         """A generator fixed by the seed, the hour and what is being drawn."""
         return random.Random(f"{self.seed}:{hour:%Y%m%d%H}:{tag}")
 
-    def active(self, provider: Provider, effect_type: str, at: datetime) -> list[Scenario]:
-        """Scenarios of one effect type, for one provider, active at `at`."""
-        return [
-            s
-            for s in active_scenarios(self.scenarios, at)
-            if s.effect.provider == provider and s.effect.type == effect_type
-        ]
+    def active(self, provider: Provider, effect_type: type[E], at: datetime) -> list[E]:
+        """The effects of one type, for one provider, whose window contains `at`."""
+        found: list[E] = []
+        for scenario in active_scenarios(self.scenarios, at):
+            effect = scenario.effect
+            if effect.provider == provider and isinstance(effect, effect_type):
+                found.append(effect)
+        return found
 
 
 def simulator_state(request: Request) -> SimulatorState:
