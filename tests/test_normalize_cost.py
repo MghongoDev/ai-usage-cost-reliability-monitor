@@ -172,3 +172,17 @@ class TestOpenAICostDrift:
         del page["data"][0]["results"][0]["amount"]["value"]
         with pytest.raises(ValidationError, match="value"):
             normalize_openai_costs(page)
+
+
+def test_an_anthropic_amount_that_is_not_a_number_fails_naming_it() -> None:
+    page = anthropic_page()
+    page["data"][0]["results"][0]["amount"] = "n/a"
+    with pytest.raises(ValidationError, match="amount"):
+        normalize_anthropic_costs(page)
+
+
+def test_an_openai_amount_value_that_is_not_a_number_fails_naming_it() -> None:
+    page = openai_page()
+    page["data"][0]["results"][0]["amount"]["value"] = "n/a"
+    with pytest.raises(ValidationError, match="value"):
+        normalize_openai_costs(page)

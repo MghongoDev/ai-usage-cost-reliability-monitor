@@ -13,6 +13,7 @@ required, so a result without them fails the fetch instead of being stored
 as $0 or "Unknown".
 """
 
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -87,8 +88,9 @@ class OpenAIUsageReport(BaseModel):
 class AnthropicCostResult(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    # A decimal string in cents. Required: a missing amount must not become $0.
-    amount: str
+    # A decimal string in cents. Required: a missing amount must not become $0,
+    # and a value that is not a number fails here, naming the field.
+    amount: Decimal
     # The collector groups by description, so every result carries one.
     description: str
     currency: str = "USD"
