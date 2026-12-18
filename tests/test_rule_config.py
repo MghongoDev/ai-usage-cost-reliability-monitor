@@ -95,6 +95,7 @@ def test_the_repository_rules_file_loads() -> None:
         "inventory.dormant_key",
         "governance.unused_key",
         "monitor.collector_stale",
+        "monitor.probe_spend_cap",
     ]
     for rule in rules:
         assert (Path("docs/how-to/runbooks") / rule.runbook).is_file()

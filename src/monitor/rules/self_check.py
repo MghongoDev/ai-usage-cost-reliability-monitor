@@ -4,17 +4,21 @@
   The rule checks each source listed in its `sources` param by its exact
   name, so a fresh `anthropic.cost` run cannot hide a stalled
   `anthropic.usage` collector. Backfill runs never count.
+- probe_cap: the daily probe spend cap stopped a provider's probes today.
+  The cap counts spend per UTC day (#37, ADR-0005), so the alert covers the
+  UTC day and resolves once a new day begins.
 
 A quiet dashboard can then be told apart from a broken collector.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Any
 
 from sqlalchemy import Connection, text
 
+from monitor.probes.budget import SPEND_CAP
 from monitor.rules.config import parse_duration
 from monitor.rules.engine import Finding
 
@@ -54,3 +58,31 @@ def absence_rule(conn: Connection, params: dict[str, Any], now: datetime) -> lis
             )
         )
     return findings
+
+
+# Each provider's first spend-cap skip of the UTC day.
+FIRST_CAP_SKIP = """
+SELECT DISTINCT ON (provider) provider, skipped_at, spent_usd, cap_usd
+FROM probe_skip
+WHERE reason = :reason AND skipped_at >= :day_start AND skipped_at <= :now
+ORDER BY provider, skipped_at
+"""
+
+
+def probe_cap_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
+    """One finding per provider whose probes the spend cap stopped today (UTC)."""
+    day_start = datetime.combine(now.astimezone(UTC).date(), time(0), tzinfo=UTC)
+    rows = conn.execute(
+        text(FIRST_CAP_SKIP), {"reason": SPEND_CAP, "day_start": day_start, "now": now}
+    )
+    return [
+        Finding(
+            subject=row.provider,
+            detail=f"Probing for {row.provider} stopped at"
+            f" {row.skipped_at.astimezone(UTC).isoformat()}: today's probe spend"
+            f" ${row.spent_usd:.2f} reached the ${row.cap_usd:.2f} daily cap",
+            provider=row.provider,
+            amount=f"${row.spent_usd:.2f} of ${row.cap_usd:.2f}",
+        )
+        for row in rows
+    ]

@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
-from monitor.rules.self_check import absence_rule
+from monitor.rules.self_check import absence_rule, probe_cap_rule
 
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 SOURCES = ["anthropic.usage", "anthropic.cost", "openai.usage", "openai.cost"]
@@ -103,4 +103,44 @@ class TestAbsence:
         assert finding.detail == (
             "Collector source openai.cost has no successful run within 1h"
             " (last at 2026-12-18T10:00:00+00:00)"
+        )
+
+
+def skip(db, provider: str, at: datetime, reason: str = "spend_cap") -> None:
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO probe_skip (provider, skipped_at, reason, spent_usd, cap_usd)"
+                " VALUES (:provider, :at, :reason, 0.51, 0.50)"
+            ),
+            {"provider": provider, "at": at, "reason": reason},
+        )
+
+
+def capped(db, now: datetime = NOW) -> list[str]:
+    with db.connect() as conn:
+        return sorted(f.subject for f in probe_cap_rule(conn, {}, now))
+
+
+class TestProbeCap:
+    def test_a_cap_skip_today_fires_for_that_provider(self, db) -> None:
+        skip(db, "openai", NOW - timedelta(hours=1))
+        assert capped(db) == ["openai"]
+
+    def test_a_cap_skip_before_utc_midnight_is_quiet(self, db) -> None:
+        skip(db, "openai", datetime(2026, 12, 17, 23, 50, tzinfo=UTC))
+        assert capped(db) == []
+
+    def test_an_unpriced_skip_is_not_a_cap_skip(self, db) -> None:
+        skip(db, "anthropic", NOW - timedelta(hours=1), reason="unpriced")
+        assert capped(db) == []
+
+    def test_the_finding_names_the_spend_and_the_cap(self, db) -> None:
+        skip(db, "anthropic", NOW - timedelta(hours=1))
+        with db.connect() as conn:
+            [finding] = probe_cap_rule(conn, {}, NOW)
+        assert finding.provider == "anthropic"
+        assert finding.detail == (
+            "Probing for anthropic stopped at 2026-12-18T11:00:00+00:00: today's probe"
+            " spend $0.51 reached the $0.50 daily cap"
         )

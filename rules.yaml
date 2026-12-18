@@ -99,3 +99,16 @@ rules:
     cooldown: 1h
     reminder_interval: 4h
     runbook: collector-stale.md
+
+  # The cap counts spend per UTC day, so the alert holds for the rest of the
+  # day and resolves once the cap resets at midnight UTC (ADR-0005, ADR-0009).
+  - id: monitor.probe_spend_cap
+    type: probe_cap
+    severity: warning
+    summary: The daily probe spend cap stopped probing
+    params: {}
+    for_evaluations: 1
+    resolve_after: 1
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: probe-spend-cap.md

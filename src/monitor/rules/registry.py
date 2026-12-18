@@ -17,7 +17,7 @@ from monitor.rules.anomaly import robust_z_rule
 from monitor.rules.engine import Finding
 from monitor.rules.governance import governance_naming, key_owner
 from monitor.rules.inventory import dormant_key_rule, new_entity_rule, unused_key
-from monitor.rules.self_check import absence_rule
+from monitor.rules.self_check import absence_rule, probe_cap_rule
 
 RuleFunction = Callable[[Connection, dict[str, Any], datetime], list[Finding]]
 
@@ -29,4 +29,5 @@ RULE_TYPES: dict[str, RuleFunction] = {
     "dormant_key": dormant_key_rule,
     "unused_key": unused_key,
     "absence": absence_rule,
+    "probe_cap": probe_cap_rule,
 }

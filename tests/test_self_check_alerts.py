@@ -77,3 +77,25 @@ def test_a_stale_collector_fires_then_resolves_once_it_runs_again(
     rules_at(monkeypatch, later + timedelta(minutes=15))
 
     assert state(db, "monitor.collector_stale:openai.usage") == "resolved"
+
+
+def test_the_probe_cap_alert_fires_and_resolves_when_the_cap_resets(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO probe_skip (provider, skipped_at, reason, spent_usd, cap_usd)"
+                " VALUES ('openai', :at, 'spend_cap', 0.51, 0.50)"
+            ),
+            {"at": START - timedelta(hours=1)},
+        )
+
+    output = rules_at(monkeypatch, START)
+
+    assert state(db, "monitor.probe_spend_cap:openai") == "firing"
+    assert output.count("FIRING: The daily probe spend cap stopped probing") == 1
+
+    rules_at(monkeypatch, datetime(2026, 12, 19, 0, 5, tzinfo=UTC))
+
+    assert state(db, "monitor.probe_spend_cap:openai") == "resolved"
