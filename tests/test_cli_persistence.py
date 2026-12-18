@@ -75,7 +75,8 @@ class FakeSource:
             0,
         )
 
-    def fetch_costs(self, window: tuple[str | int, str | int]) -> list[dict[str, Any]]:
+    def fetch_costs(self, window: tuple[str | int, str | int]) -> tuple[list[dict[str, Any]], int]:
+        self.raw_pages = [RawPage(self.cost_endpoint, {}, {"data": []})]
         return [
             {
                 "provider": self.provider,
@@ -86,7 +87,7 @@ class FakeSource:
                 "description": "usage",
                 "cost_type": None,
             }
-        ]
+        ], 0
 
     def list_keys(self) -> list[dict[str, Any]]:
         return [

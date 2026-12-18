@@ -75,9 +75,11 @@ class OpenAIUsageSource:
                 unknown += page_unknown
         return rows, unknown
 
-    def fetch_costs(self, window: tuple[str | int, str | int]) -> list[dict[str, Any]]:
-        """Fetch daily cost rows for [start, end), chunked to the 180-day limit."""
+    def fetch_costs(self, window: tuple[str | int, str | int]) -> tuple[list[dict[str, Any]], int]:
+        """Fetch daily cost rows for [start, end), chunked to the 180-day limit (#54)."""
+        self.raw_pages = []
         rows: list[dict[str, Any]] = []
+        unknown = 0
         start, end = (to_datetime(t) for t in window)
         for chunk_start, chunk_end in chunk_window(start, end, "1d", OPENAI_COST_LIMITS):
             params = {
@@ -87,10 +89,12 @@ class OpenAIUsageSource:
                 "limit": OPENAI_COST_LIMITS["1d"],
                 "group_by": ["project_id", "line_item"],
             }
-            for _, body in self.client.get_pages(self.cost_endpoint, params):
-                page_rows, _ = normalize_openai_costs(body)
+            for page_params, body in self.client.get_pages(self.cost_endpoint, params):
+                self.raw_pages.append(RawPage(self.cost_endpoint, page_params, body))
+                page_rows, page_unknown = normalize_openai_costs(body)
                 rows.extend(page_rows)
-        return rows
+                unknown += page_unknown
+        return rows, unknown
 
     def list_keys(self) -> list[dict[str, Any]]:
         """Fetch key inventory: projects first, then keys per project."""

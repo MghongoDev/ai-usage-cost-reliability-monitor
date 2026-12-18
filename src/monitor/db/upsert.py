@@ -6,7 +6,7 @@ rows, unknown response fields, success, error), and every page the run fetched
 is stored in raw_payload. prune_raw_payloads deletes pages older than the
 retention period (ADR-0004).
 
-Issues: #35, #36. The source supplies its own provider and endpoint labels, so
+Issues: #35, #36, #54. The source supplies its own provider and endpoint labels, so
 a run is never attributed to a different provider.
 """
 
@@ -406,6 +406,21 @@ def run_collection(
         window=window,
         fetch=lambda: source.fetch_usage(window, bucket_width=bucket_width),
         upsert=upsert_usage_rows,
+    )
+
+
+def run_cost_collection(
+    conn: Connection, source: UsageSource, window: tuple[str | int, str | int]
+) -> int:
+    """Fetch costs, upsert, and record the run as `<provider>.cost`. Returns rows written."""
+    return _record_fetch(
+        conn,
+        source,
+        kind="cost",
+        endpoint=source.cost_endpoint,
+        window=window,
+        fetch=lambda: source.fetch_costs(window),
+        upsert=upsert_cost_rows,
     )
 
 

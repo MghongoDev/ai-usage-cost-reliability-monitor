@@ -74,9 +74,11 @@ class AnthropicUsageSource:
                 unknown += page_unknown
         return rows, unknown
 
-    def fetch_costs(self, window: tuple[str | int, str | int]) -> list[dict[str, Any]]:
-        """Fetch daily cost rows for [start, end), chunked to the 31-day limit."""
+    def fetch_costs(self, window: tuple[str | int, str | int]) -> tuple[list[dict[str, Any]], int]:
+        """Fetch daily cost rows for [start, end), chunked to the 31-day limit (#54)."""
+        self.raw_pages = []
         rows: list[dict[str, Any]] = []
+        unknown = 0
         start, end = (to_datetime(t) for t in window)
         for chunk_start, chunk_end in chunk_window(start, end, "1d", ANTHROPIC_COST_LIMITS):
             params = {
@@ -86,10 +88,12 @@ class AnthropicUsageSource:
                 "limit": ANTHROPIC_COST_LIMITS["1d"],
                 "group_by": ["description"],
             }
-            for _, body in self.client.get_pages(self.cost_endpoint, params):
-                page_rows, _ = normalize_anthropic_costs(body)
+            for page_params, body in self.client.get_pages(self.cost_endpoint, params):
+                self.raw_pages.append(RawPage(self.cost_endpoint, page_params, body))
+                page_rows, page_unknown = normalize_anthropic_costs(body)
                 rows.extend(page_rows)
-        return rows
+                unknown += page_unknown
+        return rows, unknown
 
     def list_keys(self) -> list[dict[str, Any]]:
         """Fetch key inventory via cursor pagination."""

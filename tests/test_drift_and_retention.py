@@ -45,8 +45,9 @@ class DriftingSource:
         ]
         return [], 3
 
-    def fetch_costs(self, window: tuple[str | int, str | int]) -> list[dict[str, Any]]:
-        return []
+    def fetch_costs(self, window: tuple[str | int, str | int]) -> tuple[list[dict[str, Any]], int]:
+        self.raw_pages = []
+        return [], 0
 
     def list_keys(self) -> list[dict[str, Any]]:
         return []
