@@ -35,8 +35,10 @@ A `Finding` has these fields:
 
 ## Add the rule
 
-1. Write the function in its own module under `src/monitor/rules/`, with a
-   docstring that cites its issue.
+1. Write the function in a module under `src/monitor/rules/` that holds the
+   rules reading the same data, such as `governance.py` for rules on the
+   latest key inventory snapshot. Start a new module when no existing one
+   fits. Cite the rule's issue in the module docstring.
 2. Register it under a type name in `RULE_TYPES` in
    `src/monitor/rules/registry.py`.
 3. Write its runbook in `docs/how-to/runbooks/`: what fired, why it matters, what to
@@ -46,12 +48,14 @@ A `Finding` has these fields:
    ```yaml
    - id: usage.anomaly
      type: robust_z
-     severity: warning
-     summary: Usage on one key is far above its usual level
+     severity: critical
+     summary: A key's hourly token use is far above its usual level for that hour
      params:
-       min_tokens: 10000
+       threshold: 3.5
+       min_tokens: 1000
+       baseline_weeks: 4
      for_evaluations: 2
-     resolve_after: 3
+     resolve_after: 4
      cooldown: 1h
      reminder_interval: 4h
      runbook: usage-anomaly.md
@@ -77,4 +81,5 @@ the rule.
 ## Related
 
 - ADR-0003 records the lifecycle rules.
+- [Rules reference](../reference/rules.md) lists the rules in `rules.yaml`.
 - `tests/test_alert_engine.py` runs a rule end to end through the CLI.

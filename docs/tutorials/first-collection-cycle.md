@@ -19,7 +19,9 @@ make probe
 ```
 
 `monitor probe` sends one canary request to each provider and stores the
-outcome, latency, and status code in `probe_result`.
+outcome, latency, and status code in `probe_result`. Run it again within the
+hour and it prints `not due`, because each provider is probed at most once an
+hour.
 
 ## 3. Evaluate rules
 

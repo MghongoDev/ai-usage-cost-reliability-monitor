@@ -1,248 +1,164 @@
-"""Usage-anomaly rule: robust_z-score detection on hourly buckets.
+"""The usage anomaly rule: a robust z-score per key (issue #40, ADR-0006).
 
-The robust_z-score uses the median and median absolute deviation (MAD) instead
-of the mean and standard deviation. This means one past spike doesn't hide the
-next. The rule evaluates on completed hourly buckets only, against the same
-hour of week (e.g. all Mondays at 10:00), with a minimum-volume floor so a
-quiet hour isn't flagged as an anomaly just because it has no traffic.
+Each evaluation scores every key's last completed hourly bucket, never the
+hour still filling. A key's volume is its total tokens in the hour, summed
+over models and scopes, so Anthropic rows with no request count are scored.
+The baseline is the same hour of week in each of the previous weeks; it never
+includes the bucket being scored. Providers store no row for an idle hour, so
+a baseline hour with no row counts as 0 tokens, unless it comes before the
+key's first hourly row. The score uses the median and MAD, so one
+past spike in the baseline does not hide the next one.
 
-Threshold: a robust_z-score >= 3.5 (or configurable) on the subject's usage,
-compared to the same hour of week over the recent history.
+A key is a finding when its hour has at least `min_tokens` tokens and scores
+at least `threshold`. The subject is provider plus key, so a spike over
+several hours stays one alert (ADR-0003). Usage with no key is not scored.
 """
 
 from __future__ import annotations
 
-import logging
+import statistics
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
 
-logger = logging.getLogger(__name__)
+from monitor.rules.engine import Finding
 
-# Robust Z-score threshold for anomaly detection
-RULE_ANOMALY_THRESHOLD = 3.5
-# Minimum volume (requests) before an hour bucket is evaluated
-MIN_VOLUME_FLOOR = 10
-# Number of previous weeks to include in the history
-HISTORY_WEEKS = 4
+# Scale that makes the MAD comparable to a standard deviation.
+MAD_SCALE = 0.6745
+# The MAD is floored at this fraction of the median, and at MIN_MAD, so a flat
+# baseline still scores a spike instead of dividing by zero (ADR-0006).
+MAD_FLOOR_FRACTION = 0.05
+MIN_MAD = 1.0
+# Fewer baseline points than this gives no score.
+MIN_BASELINE_POINTS = 3
 
-
-def _subtract_dates(d: datetime, weeks: int) -> datetime:
-    """Return a datetime shifted by the given number of weeks."""
-    return d - timedelta(weeks=weeks)
-
-
-def _is_same_hour_of_week(d1: datetime, d2: datetime) -> bool:
-    """Return True if the two datetimes are the same hour of the same weekday."""
-    return d1.weekday() == d2.weekday() and d1.hour == d2.hour and d1.minute == d2.minute
+DEFAULT_THRESHOLD = 3.5
+DEFAULT_MIN_TOKENS = 1000
+DEFAULT_BASELINE_WEEKS = 4
 
 
-def _to_dt(ts: str | int) -> datetime:
-    """Convert a timestamp (ISO string or Unix seconds) to a datetime."""
-    if isinstance(ts, int):
-        return datetime.fromtimestamp(ts, tz=UTC)
-    return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).astimezone(UTC)
+def robust_z(value: float, baseline: list[float]) -> float | None:
+    """Score *value* against *baseline* with the median and MAD.
 
-
-def _get_hourly_buckets_for_week(
-    conn: Connection,
-    week_start: datetime,
-    bucket_width: str = "1h",
-) -> dict[datetime, int]:
-    """Return a dict of {timestamp: total_requests} for each hourly bucket in a week.
-
-    Only includes buckets with non-zero requests.
+    Returns None when the baseline has fewer than MIN_BASELINE_POINTS points.
+    One past spike in the baseline barely moves the median or the MAD, so it
+    does not hide the next one.
     """
-    start = week_start.isoformat()
-    end = (week_start + timedelta(days=7)).isoformat()
+    if len(baseline) < MIN_BASELINE_POINTS:
+        return None
+    median = statistics.median(baseline)
+    mad = statistics.median(abs(v - median) for v in baseline)
+    mad = max(mad, MAD_FLOOR_FRACTION * median, MIN_MAD)
+    return MAD_SCALE * (value - median) / mad
 
+
+def last_completed_hour(now: datetime) -> datetime:
+    """The start of the last UTC hourly bucket that ended at or before *now*.
+
+    *now* is moved to UTC first, so a time zone with a half-hour offset cannot
+    shift the bucket boundary.
+    """
+    hour = now.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    return hour - timedelta(hours=1)
+
+
+def _first_seen(conn: Connection, keys: list[tuple[str, str]]) -> dict[tuple[str, str], datetime]:
+    """The start of each key's earliest hourly usage row.
+
+    Only hourly rows count: a daily row starts at 00:00, so it would mark the
+    key as seen up to 23 hours before it was used.
+    """
+    if not keys:
+        return {}
     rows = conn.execute(
         text(
             """
-            SELECT bucket_start, SUM(requests) as total_requests
+            SELECT provider, api_key_id, min(bucket_start) AS first_seen
             FROM usage_fact
-            WHERE provider = :provider
-              AND bucket_start >= :start
-              AND bucket_start < :end
-              AND bucket_width = :bucket_width
-            GROUP BY bucket_start
-            ORDER BY bucket_start
+            WHERE bucket_width = '1h'
+              AND (provider, api_key_id) IN (
+                SELECT * FROM unnest(CAST(:providers AS text[]), CAST(:keys AS text[]))
+            )
+            GROUP BY provider, api_key_id
             """
         ),
-        {
-            "provider": "anthropic",
-            "start": start,
-            "end": end,
-            "bucket_width": bucket_width,
-        },
+        {"providers": [p for p, _ in keys], "keys": [k for _, k in keys]},
+    ).fetchall()
+    return {(r.provider, r.api_key_id): r.first_seen for r in rows}
+
+
+def _baseline(
+    stored: dict[datetime, float], hours: list[datetime], first_seen: datetime
+) -> list[float]:
+    """A key's tokens in each baseline hour since it was first seen.
+
+    Providers store no row for an idle hour, so a baseline hour with no row
+    counts as 0 tokens once the key has been seen. Hours before the key's
+    first hourly row are not baseline points (ADR-0006).
+    """
+    return [stored.get(hour, 0.0) for hour in hours if hour >= first_seen]
+
+
+def robust_z_rule(conn: Connection, params: dict[str, Any], now: datetime) -> list[Finding]:
+    """One finding per key whose last completed hour is an upward anomaly."""
+    threshold = float(params.get("threshold", DEFAULT_THRESHOLD))
+    min_tokens = int(params.get("min_tokens", DEFAULT_MIN_TOKENS))
+    weeks = int(params.get("baseline_weeks", DEFAULT_BASELINE_WEEKS))
+
+    scored = last_completed_hour(now)
+    hours = [scored - timedelta(weeks=w) for w in range(weeks + 1)]
+    rows = conn.execute(
+        text(
+            """
+            SELECT provider, api_key_id, bucket_start, min(scope_id) AS scope_id,
+                   sum(input_uncached + input_cached + cache_creation + output_tokens)
+                       AS tokens
+            FROM usage_fact
+            WHERE bucket_width = '1h'
+              AND api_key_id IS NOT NULL
+              AND bucket_start = ANY(:hours)
+            GROUP BY provider, api_key_id, bucket_start
+            """
+        ),
+        {"hours": hours},
     ).fetchall()
 
-    result = {}
-    for r in rows:
-        dt = _to_dt(r.bucket_start)
-        result[dt] = r.total_requests
-    return result
+    # Per key: tokens in the scored hour, and tokens in each past hour that has
+    # a row. A key used in more than one scope reports the first scope id in
+    # sort order, for the alert to name.
+    scored_hour: dict[tuple[str, str], tuple[int, str | None]] = {}
+    past_hours: dict[tuple[str, str], dict[datetime, float]] = defaultdict(dict)
+    for row in rows:
+        key = (row.provider, row.api_key_id)
+        if row.bucket_start == scored:
+            if row.tokens >= min_tokens:
+                scored_hour[key] = (int(row.tokens), row.scope_id)
+        else:
+            past_hours[key][row.bucket_start] = float(row.tokens)
+    first_seen = _first_seen(conn, list(scored_hour))
 
-
-def _robust_z_score(value: float, history: list[float]) -> float | None:
-    """Compute the robust Z-score of a value against a history.
-
-    robust_z = 0.6745 * (value - median) / MAD
-
-    Returns None if MAD is zero (can't compute a meaningful score).
-    """
-    if not history:
-        return None
-
-    sorted_hist = sorted(history)
-    median = sorted_hist[len(sorted_hist) // 2]
-
-    if median == 0:
-        return None
-
-    sorted_abs_dev = sorted(abs(v - median) for v in history)
-    mad = sorted_abs_dev[len(sorted_abs_dev) // 2]
-
-    if mad == 0:
-        return None
-
-    return 0.6745 * (value - median) / mad
-
-
-def _find_same_hour_of_week(candidate: datetime, history: list[datetime]) -> datetime | None:
-    """Find a datetime in history matching the candidate's hour of week."""
-    for h in history:
-        if _is_same_hour_of_week(candidate, h):
-            return h
-    return None
-
-
-def _current_hour_bucket(dt: datetime) -> datetime:
-    """Return the start of the hour bucket for a datetime."""
-    return dt.replace(minute=0, second=0, microsecond=0)
-
-
-def detect_usage_anomalies(
-    conn: Connection,
-    window: tuple[str | int, str | int],
-    provider: str = "anthropic",
-    bucket_width: str = "1h",
-    threshold: float = RULE_ANOMALY_THRESHOLD,
-) -> list[dict[str, Any]]:
-    """Run the usage-anomaly rule.
-
-    Compares current usage on hourly buckets against the same hour of week
-    over the last HISTORY_WEEKS weeks. Returns a list of alert row dicts for
-    any bucket that exceeds the threshold.
-
-    Arguments:
-        conn: Database connection.
-        window: (start, end) time range to evaluate.
-        provider: Provider to detect anomalies for.
-        bucket_width: Bucket width for usage (e.g., "1h").
-        threshold: Robust Z-score threshold for flagging.
-
-    Returns:
-        List of alert row dicts.
-    """
-    now = datetime.now(UTC)
-    start = _to_dt(window[0])
-    end = _to_dt(window[1])
-
-    alerts = []
-
-    # Walk through each hour of the current window
-    cursor = start
-    hourly_width = timedelta(hours=1)
-
-    while cursor < end:
-        # Build history of the same hour of week
-        history_dates = []
-        for w in range(HISTORY_WEEKS + 1):
-            h = cursor - timedelta(weeks=w)
-            history_dates.append(h)
-
-        # Fetch current hour usage
-        current_start = _current_hour_bucket(cursor).isoformat()
-        current_end = _current_hour_bucket(cursor + hourly_width).isoformat()
-
-        current_rows = conn.execute(
-            text(
-                """
-                SELECT SUM(requests) as total_requests
-                FROM usage_fact
-                WHERE provider = :provider
-                  AND bucket_start >= :start
-                  AND bucket_start < :end
-                  AND bucket_width = :bucket_width
-                """
-            ),
-            {
-                "provider": provider,
-                "start": current_start,
-                "end": current_end,
-                "bucket_width": bucket_width,
-            },
-        ).fetchone()
-
-        current_total = current_rows.total_requests if current_rows else 0
-
-        # Apply minimum volume floor
-        if current_total < MIN_VOLUME_FLOOR:
-            cursor += hourly_width
+    findings = []
+    for key, (tokens, scope_id) in sorted(scored_hour.items()):
+        provider, api_key_id = key
+        baseline = _baseline(past_hours[key], hours[1:], first_seen[key])
+        z = robust_z(tokens, baseline)
+        if z is None or z < threshold:
             continue
-
-        # Fetch history usage for the same hour of week
-        history_usage = []
-        for h in history_dates:
-            h_start = _current_hour_bucket(h).isoformat()
-            h_end = _current_hour_bucket(h + hourly_width).isoformat()
-            rows = conn.execute(
-                text(
-                    """
-                    SELECT SUM(requests) as total_requests
-                    FROM usage_fact
-                    WHERE provider = :provider
-                      AND bucket_start >= :h_start
-                      AND bucket_start < :h_end
-                      AND bucket_width = :bucket_width
-                    """
+        median = statistics.median(baseline)
+        findings.append(
+            Finding(
+                subject=f"{provider}:{api_key_id}",
+                detail=(
+                    f"Key {api_key_id} used {tokens} tokens in the hour from "
+                    f"{scored:%Y-%m-%d %H:%M} UTC, anomaly score {z:.1f} against a "
+                    f"baseline median {median:g} tokens over {len(baseline)} weeks"
                 ),
-                {
-                    "provider": provider,
-                    "h_start": h_start,
-                    "h_end": h_end,
-                    "bucket_width": bucket_width,
-                },
-            ).fetchone()
-            if rows and rows.total_requests is not None:
-                history_usage.append(float(rows.total_requests))
-
-        # Check if current usage is an anomaly
-        if history_usage:
-            z_score = _robust_z_score(float(current_total), history_usage)
-            if z_score is not None and z_score >= threshold:
-                alerts.append(
-                    {
-                        "fingerprint": (f"usage.anomaly.{provider}.{current_start}"),
-                        "rule_id": "usage.anomaly",
-                        "subject": cursor.isoformat(),
-                        "severity": "critical",
-                        "state": "pending",
-                        "first_fired_at": now.isoformat(),
-                        "last_notified_at": None,
-                        "resolved_at": None,
-                        "fire_count": 1,
-                        "message": (
-                            f"Usage anomaly detected: "
-                            f"robust_z={z_score:.2f}, "
-                            f"current={current_total}, "
-                            f"history_median={sorted(history_usage)[len(history_usage) // 2]}"
-                        ),
-                    }
-                )
-
-        cursor += hourly_width
-
-    return alerts
+                provider=provider,
+                scope_id=scope_id,
+                api_key_id=api_key_id,
+                amount=f"{tokens} tokens",
+            )
+        )
+    return findings

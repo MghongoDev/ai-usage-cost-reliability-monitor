@@ -14,6 +14,20 @@ rows. It never writes to the provider.
 A tiny live request to a provider's message API that measures availability and
 latency. The admin APIs report neither, which is why probes exist.
 
+**Probe key**
+A low-privilege provider key that can call the message API but not the admin
+API. Probes use it and never an admin key (ADR-0005).
+
+**Probe spend cap**
+The most a day's probes may cost, `PROBE_DAILY_CAP_USD`. Today's spend is the
+tokens in `probe_result` since UTC midnight, priced from `price_table`. At the
+cap, probes stop until midnight (ADR-0005).
+
+**Probe skip**
+A probe that `probe` did not send because the spend cap was reached or the
+probe model has no price. It is stored in `probe_skip`, not `probe_result`,
+because it is not an outage. A probe that is not due yet is not a skip.
+
 **Scope**
 The organizational unit a vendor groups usage by: an Anthropic workspace or an
 OpenAI project.
@@ -22,9 +36,45 @@ OpenAI project.
 A provider API key tracked in the inventory, with an owner, a status, and a
 last-used date. Do not call it a credential or a token.
 
+**New entity**
+A key or model first seen within the last 24 hours, judged against all stored
+history. A key is seen at the earliest of its creation time, first inventory
+fetch and first hourly usage row (ADR-0007).
+
+**Sighting**
+When the monitor first knows of a key: the earliest of the provider's
+creation time, its first key inventory fetch and its first hourly usage row.
+A model's sighting is its first hourly usage row. A provider is watched from
+its first stored fetch or usage row (ADR-0007).
+
+**Dormant key**
+A key used again after at least 14 days with no usage. A key never used counts
+as unused from when it was first seen (ADR-0007).
+
+**Unused key**
+An active key, first seen more than 14 days ago, with no usage in that time
+(ADR-0007).
+
 **Bucket**
 One row of time-bucketed usage, fixed by a start time and a width of 1 minute,
 1 hour, or 1 day.
+
+**Completed bucket**
+A bucket whose time has ended. The usage anomaly rule scores only the last
+completed hourly bucket, never the hour still filling (ADR-0006).
+
+**Baseline**
+The values a bucket is compared with. For the usage anomaly rule, a key's
+tokens in the same hour of the week in each of the previous `baseline_weeks`
+weeks (default 4), with 0 for an hour that has no row. Hours before the key's
+first hourly row are left out.
+It never includes the bucket being scored (ADR-0006).
+
+**Anomaly score**
+How far a key's hourly tokens sit above its baseline, measured with the
+median and the MAD (median absolute deviation) instead of the mean and the
+standard deviation. The rule type that computes it is `robust_z`
+(ADR-0006).
 
 **Window**
 The time range one collector run re-fetches. Every run re-pulls the trailing

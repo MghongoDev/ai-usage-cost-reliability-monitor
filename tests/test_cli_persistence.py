@@ -116,10 +116,13 @@ def db(monkeypatch: pytest.MonkeyPatch):
         "collector_run",
         "raw_payload",
         "probe_result",
+        "probe_skip",
         "alert_event",
     )
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(tables)} CASCADE"))
+    # Probes skip an unpriced model (#37), so load prices as make migrate does.
+    assert CliRunner().invoke(cli.app, ["seed-prices"]).exit_code == 0
     yield engine
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(tables)} CASCADE"))

@@ -5,6 +5,7 @@ Commands:
 - probe      Send canary probes to a provider and store the results.
 - rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
 - prune-raw  Delete raw payloads older than the retention period (#36, ADR-0004).
+- seed-prices Load the researched prices into price_table (#37, ADR-0005).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
 
@@ -14,6 +15,8 @@ rolls back on failure, so a completed command leaves rows behind.
 
 from __future__ import annotations
 
+import random
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -25,6 +28,7 @@ from sqlalchemy.engine import Connection as SAConnection
 import monitor.config as config
 from monitor.collectors import anthropic, openai
 from monitor.collectors.base import UsageSource
+from monitor.collectors.cost import seed_price_table
 from monitor.db.upsert import (
     log_unknown_fields,
     prune_raw_payloads,
@@ -32,9 +36,12 @@ from monitor.db.upsert import (
     run_collection,
     upsert_cost_rows,
     upsert_key_inventory_rows,
+    upsert_price_rows,
     upsert_usage_rows,
 )
+from monitor.probes import budget as probe_budget
 from monitor.probes import runner as probe_runner
+from monitor.probes import schedule as probe_schedule
 from monitor.rules.config import load_rules
 from monitor.rules.engine import evaluate_rule
 from monitor.rules.notify import Notice, make_sink
@@ -42,7 +49,6 @@ from monitor.rules.registry import RULE_TYPES
 
 app = typer.Typer(help="Monitor CLI: collect usage, run probes, evaluate rules.")
 
-DEFAULT_MODEL = "claude-haiku-5-5"
 COLLECT_WINDOW_DAYS = 1
 
 PROVIDERS = ("anthropic", "openai")
@@ -57,12 +63,15 @@ def _database_engine() -> Engine:
     return _engine
 
 
+_sleep = time.sleep
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
 def nonempty_or_default(key: str) -> str:
-    """Return a usable admin key: the supplied key, or a default if empty."""
+    """Return a usable admin or probe key: the supplied key, or a default if empty."""
     return key or "monitor"
 
 
@@ -114,17 +123,42 @@ def _collect_provider(conn: SAConnection, provider: str, days: int) -> None:
 @app.command()
 def probe() -> None:
     """Run canary probes against each provider and store the results."""
+    s = config.settings
+    for provider in ("anthropic", "openai"):
+        probe_key = getattr(s, f"{provider}_probe_key")
+        if probe_key and probe_key == getattr(s, f"{provider}_admin_key"):
+            # Probes must never carry admin rights (#37, ADR-0005).
+            typer.echo(
+                f"[probe] {provider.upper()}_PROBE_KEY is the admin key; "
+                "set a key that can only call the message API",
+                err=True,
+            )
+            raise typer.Exit(code=1)
     with _database_engine().begin() as conn:
         jobs = (
-            ("anthropic", config.settings.anthropic_base_url),
-            ("openai", config.settings.openai_base_url),
+            ("anthropic", s.anthropic_base_url, s.anthropic_probe_key, s.anthropic_probe_model),
+            ("openai", s.openai_base_url, s.openai_probe_key, s.openai_probe_model),
         )
-        for provider, base_url in jobs:
-            api_key = nonempty_or_default(getattr(config.settings, f"{provider}_admin_key"))
+        for provider, base_url, probe_key, model in jobs:
+            now = _utcnow()
+            if not probe_schedule.is_due(conn, provider, now, s.probe_interval_minutes):
+                typer.echo(f"[probe] {provider}: not due (interval {s.probe_interval_minutes} min)")
+                continue
+            skip = probe_budget.check(conn, provider, model, now, s.probe_daily_cap_usd)
+            if skip is not None:
+                probe_budget.record_skip(conn, skip, now)
+                spent = "unknown" if skip.spent_usd is None else f"{skip.spent_usd:.6f}"
+                typer.echo(
+                    f"[probe] {provider}: skipped ({skip.reason}; "
+                    f"spent {spent} of {skip.cap_usd:.6f} USD today)"
+                )
+                continue
+            _sleep(random.uniform(0, s.probe_jitter_seconds))
             runner = probe_runner.ProbeRunner(
+                provider=provider,
                 base_url=base_url,
-                api_key=api_key,
-                model=DEFAULT_MODEL,
+                api_key=nonempty_or_default(probe_key),
+                model=model,
                 conn=conn,
             )
             result = runner.probe_once()
@@ -209,6 +243,14 @@ def prune_raw() -> None:
     with _database_engine().begin() as conn:
         deleted = prune_raw_payloads(conn, _utcnow(), days)
     typer.echo(f"[prune-raw] deleted {deleted} raw payloads older than {days} days")
+
+
+@app.command("seed-prices")
+def seed_prices() -> None:
+    """Load the researched prices into price_table. Safe to run again."""
+    with _database_engine().begin() as conn:
+        count = upsert_price_rows(conn, seed_price_table())
+    typer.echo(f"[seed-prices] loaded {count} price rows")
 
 
 def _usage_source(provider: str) -> UsageSource:

@@ -15,7 +15,7 @@ behaviors, so the system runs from a fresh clone.
 ```bash
 make install     # uv sync
 make up          # Postgres via docker compose
-make migrate     # alembic upgrade head
+make migrate     # alembic upgrade head, then load model prices
 ```
 
 Then run the loop end to end:
@@ -46,6 +46,11 @@ for a working example.
   and the HTTP control plane. The collectors' retries, window chunks and raw
   payload retention follow
   [ADR-0004](docs/adr/0004-provider-limits-retries-and-raw-payload-retention.md).
+  Probe keys, the probe spend cap and the probe schedule follow
+  [ADR-0005](docs/adr/0005-probe-keys-spend-cap-and-schedule.md), and the usage
+  anomaly score follows [ADR-0006](docs/adr/0006-per-key-usage-anomaly-score.md).
+  The inventory and governance rules follow
+  [ADR-0007](docs/adr/0007-inventory-and-governance-rules.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `migrations/` — Alembic migrations for the database schema.
 - `rules.yaml` — the rules the `rules` command evaluates, each with its

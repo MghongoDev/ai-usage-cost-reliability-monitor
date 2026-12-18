@@ -48,6 +48,38 @@ each provider's bucket limit, and each request asks for the largest page.
 The cost is that a Retry-After over 60 seconds, or a network error, fails
 the run, and the next cycle re-pulls the window.
 
+## ADR 0005: Probe keys, the daily probe spend cap and the probe schedule
+
+- Source: `docs/adr/0005-probe-keys-spend-cap-and-schedule.md`
+
+Probes use a probe key and one of each provider's own models, never an admin
+key. `seed-prices` loads the prices, and `probe` stops for the day once the
+estimated probe spend reaches $0.50. Skips go in `probe_skip`, so they do not
+count as outages. Each provider is probed at most once an hour, after up to
+30 seconds of random wait. The cost is one availability point an hour per
+provider, so one failed probe moves the 1-hour window a long way.
+
+## ADR 0006: The per-key usage anomaly score
+
+- Source: `docs/adr/0006-per-key-usage-anomaly-score.md`
+
+The usage anomaly rule scores each key's last completed hour by its tokens,
+against the same hour in the previous four weeks, with the median and a
+floored MAD. An idle hour counts as 0 tokens once the key has been seen. A key
+needs three weeks of history before it is scored, and only
+rises alert. The cost is that a new key is not covered by this rule, and a
+key with a perfectly steady baseline needs a rise of about 26% to alert.
+
+## ADR 0007: Inventory and governance rules
+
+- Source: `docs/adr/0007-inventory-and-governance-rules.md`
+
+A key is seen at the earliest of its creation time, first inventory fetch and
+first hourly usage row; a model at its first usage row. New entity and dormant key alerts judge that against all
+stored history, and unused key alerts against the latest snapshot. Each rule
+stays quiet until the provider has enough history, so an empty database does
+not alert on every key. The windows are 14 days, inside the 30-day retention.
+
 ## Index
 
 | ADR | Decision |
@@ -56,6 +88,9 @@ the run, and the next cycle re-pulls the window.
 | 0002 | Deployment architecture: GitHub Actions scheduler + Render free services |
 | 0003 | Alert lifecycle: rules in YAML, state in alert_event, notices sent after commit |
 | 0004 | Collector request limits, retries and raw payload retention |
+| 0005 | Probe keys, the daily probe spend cap and the probe schedule |
+| 0006 | The per-key usage anomaly score |
+| 0007 | Inventory and governance rules |
 
 ## Related
 

@@ -40,8 +40,9 @@ simulator until Postgres is ready.
 make migrate
 ```
 
-This applies the Alembic migrations to the database named in `.env`. The
-default `DATABASE_URL` points at the compose Postgres on port 55432.
+This applies the Alembic migrations to the database named in `.env`, then
+loads the model prices that probes use to track their spend. The default
+`DATABASE_URL` points at the compose Postgres on port 55432.
 
 ## Step 4: Collect the data
 
