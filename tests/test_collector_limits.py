@@ -6,10 +6,13 @@ and its page tokens are the real constraint, not a stub's. Collectors ask for
 the width's maximum page size, so a chunk normally takes one request; the
 `page_size` argument makes the provider return smaller pages than asked, to
 prove the collectors follow every page.
+
+The simulator runs its clean baseline, with no scenarios. Its data is random,
+so a weekend day can have no usage at all: coverage is checked on the
+request windows, not on which days happen to have rows.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import httpx
 import pytest
@@ -24,7 +27,7 @@ START = datetime(2026, 10, 1, tzinfo=UTC)
 
 @pytest.fixture(scope="module")
 def sim() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(create_app(scenarios=[]))
 
 
 def forwarding(
@@ -61,8 +64,18 @@ def iso(t: datetime) -> str:
     return t.isoformat().replace("+00:00", "Z")
 
 
-def bucket_days(rows: list[dict[str, Any]]) -> set[str]:
-    return {str(row["bucket_start"])[:10] for row in rows}
+def window(request: httpx.Request) -> tuple[datetime, datetime]:
+    """The time window one usage request asked for, from either provider."""
+    params = request.url.params
+    if "starting_at" in params:
+        return (
+            datetime.fromisoformat(params["starting_at"].replace("Z", "+00:00")),
+            datetime.fromisoformat(params["ending_at"].replace("Z", "+00:00")),
+        )
+    return (
+        datetime.fromtimestamp(int(params["start_time"]), tz=UTC),
+        datetime.fromtimestamp(int(params["end_time"]), tz=UTC),
+    )
 
 
 SOURCES = [pytest.param(anthropic, id="anthropic"), pytest.param(openai, id="openai")]
@@ -73,9 +86,11 @@ def test_ten_days_of_hourly_usage_is_chunked_at_7_days(sim: TestClient, make) ->
     seen: list[httpx.Request] = []
     rows, _ = make(sim, seen).fetch_usage((iso(START), iso(START + timedelta(days=10))), "1h")
 
-    # A 7-day chunk of 168 buckets, then a 3-day chunk.
-    assert len(seen) == 2
-    assert bucket_days(rows) == {f"2026-10-{d:02d}" for d in range(1, 11)}
+    # A 7-day chunk of 168 buckets, then a 3-day chunk, with no gap between.
+    assert [window(r) for r in seen] == [
+        (START, START + timedelta(days=7)),
+        (START + timedelta(days=7), START + timedelta(days=10)),
+    ]
     keys = [(r["bucket_start"], r["scope_id"], r["api_key_id"], r["model"]) for r in rows]
     assert len(keys) == len(set(keys))
 
@@ -121,12 +136,14 @@ def test_anthropic_sends_one_request_per_page(sim: TestClient) -> None:
 @pytest.mark.parametrize("make", SOURCES)
 def test_usage_pages_are_followed_to_the_end(sim: TestClient, make) -> None:
     seen: list[httpx.Request] = []
-    rows, _ = make(sim, seen, page_size=24).fetch_usage(
-        (iso(START), iso(START + timedelta(days=10))), "1h"
-    )
+    span = (iso(START), iso(START + timedelta(days=10)))
+    rows, _ = make(sim, seen, page_size=24).fetch_usage(span, "1h")
+    unpaged, _ = make(sim, []).fetch_usage(span, "1h")
+
     # Chunks of 168 and 72 buckets, served 24 at a time: 7 pages, then 3.
+    # Following every page gives the same rows as one page per chunk.
     assert len(seen) == 10
-    assert bucket_days(rows) == {f"2026-10-{d:02d}" for d in range(1, 11)}
+    assert rows and rows == unpaged
 
 
 def test_cost_pages_are_followed_to_the_end(sim: TestClient) -> None:

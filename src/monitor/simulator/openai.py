@@ -8,11 +8,10 @@ grouping. Oversized windows and limits are rejected with a 400.
 Issue: #36 (pagination and window limits). ADR: 0004.
 """
 
-import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from monitor.simulator.paging import (
     OPENAI_COST_PAGE_LIMITS,
@@ -23,6 +22,7 @@ from monitor.simulator.paging import (
     page_size,
     paginate,
 )
+from monitor.simulator.state import SimulatorState, simulator_state
 
 openai_router = APIRouter()
 
@@ -40,10 +40,9 @@ def _parse_ts(value: int) -> datetime:
     return datetime.fromtimestamp(value, tz=UTC)
 
 
-def _activity_for(hour_utc: datetime) -> bool:
+def _activity_for(sim: SimulatorState, hour_utc: datetime) -> bool:
     """Deterministic pseudo-activity: business hours on weekdays, quiet nights."""
-    seed = int(hour_utc.strftime("%Y%m%d%H"))
-    rng = random.Random(seed)
+    rng = sim.rng(hour_utc, "active")
     hour = hour_utc.hour
     weekday = hour_utc.weekday()
     if weekday >= 5:
@@ -51,6 +50,44 @@ def _activity_for(hour_utc: datetime) -> bool:
     if 9 <= hour <= 17:
         return rng.random() < 0.85
     return rng.random() < 0.2
+
+
+def key_row(sim: SimulatorState, hour: datetime, key: str) -> dict[str, Any]:
+    """The usage one key reports for one hour, drawn from the seed."""
+    return {
+        "project_id": sim.rng(hour, f"{key}p").choice(_PROJECTS),
+        "api_key_id": key,
+        "model": sim.rng(hour, f"{key}m").choice(_MODELS),
+        "input_uncached_tokens": sim.rng(hour, f"{key}u").randint(50, 500),
+        "input_cached_tokens": sim.rng(hour, f"{key}c").randint(0, 200),
+        "input_cache_write_tokens": sim.rng(hour, f"{key}cw").randint(0, 50),
+        "output_tokens": sim.rng(hour, f"{key}o").randint(20, 200),
+        "num_model_requests": sim.rng(hour, f"{key}r").randint(1, 20),
+    }
+
+
+def _unattributed_row(sim: SimulatorState, hour: datetime) -> dict[str, Any]:
+    """Usage with no key carries a null api_key_id."""
+    return {
+        "project_id": sim.rng(hour, "up").choice(_PROJECTS),
+        "api_key_id": None,
+        "model": sim.rng(hour, "um").choice(_MODELS),
+        "input_uncached_tokens": sim.rng(hour, "uu").randint(5, 50),
+        "input_cached_tokens": 0,
+        "input_cache_write_tokens": 0,
+        "output_tokens": sim.rng(hour, "uo").randint(2, 20),
+        "num_model_requests": 1,
+    }
+
+
+def _baseline(sim: SimulatorState, hour: datetime) -> list[dict[str, Any]]:
+    """The clean usage for one hour: each active key, then unattributed usage."""
+    if not _activity_for(sim, hour):
+        return []
+    results = [key_row(sim, hour, key) for key in _KEYS if sim.rng(hour, key).random() < 0.6]
+    if sim.rng(hour, "unattr").random() < 0.3:
+        results.append(_unattributed_row(sim, hour))
+    return results
 
 
 @openai_router.get("/v1/organization/usage/completions")
@@ -62,6 +99,7 @@ def usage_completions(
     page: str | None = Query(None),
     limit: int | None = Query(None),
     authorization: str | None = Header(None),
+    sim: SimulatorState = Depends(simulator_state),
 ) -> dict[str, Any]:
     _auth(authorization)
     check_width(bucket_width, USAGE_PAGE_LIMITS)
@@ -78,45 +116,7 @@ def usage_completions(
     cursor = start
     while cursor < end:
         bucket_end = cursor + step
-        results = []
-        if _activity_for(cursor):
-            for key in _KEYS:
-                if random.Random(f"{cursor:%Y%m%d%H}{key}").random() < 0.6:
-                    model = random.Random(f"{cursor:%Y%m%d%H}{key}m").choice(_MODELS)
-                    uncached = random.Random(f"{cursor:%Y%m%d%H}{key}u").randint(50, 500)
-                    cached = random.Random(f"{cursor:%Y%m%d%H}{key}c").randint(0, 200)
-                    cache_write = random.Random(f"{cursor:%Y%m%d%H}{key}cw").randint(0, 50)
-                    output = random.Random(f"{cursor:%Y%m%d%H}{key}o").randint(20, 200)
-                    requests = random.Random(f"{cursor:%Y%m%d%H}{key}r").randint(1, 20)
-                    project = random.Random(f"{cursor:%Y%m%d%H}{key}p").choice(_PROJECTS)
-                    results.append(
-                        {
-                            "project_id": project,
-                            "api_key_id": key,
-                            "model": model,
-                            "input_uncached_tokens": uncached,
-                            "input_cached_tokens": cached,
-                            "input_cache_write_tokens": cache_write,
-                            "output_tokens": output,
-                            "num_model_requests": requests,
-                        }
-                    )
-            # Unattributed usage: null api_key_id
-            if random.Random(f"{cursor:%Y%m%d%H}unattr").random() < 0.3:
-                results.append(
-                    {
-                        "project_id": random.Random(f"{cursor:%Y%m%d%H}up").choice(_PROJECTS),
-                        "api_key_id": None,
-                        "model": random.Random(f"{cursor:%Y%m%d%H}um").choice(_MODELS),
-                        "input_uncached_tokens": random.Random(f"{cursor:%Y%m%d%H}uu").randint(
-                            5, 50
-                        ),
-                        "input_cached_tokens": 0,
-                        "input_cache_write_tokens": 0,
-                        "output_tokens": random.Random(f"{cursor:%Y%m%d%H}uo").randint(2, 20),
-                        "num_model_requests": 1,
-                    }
-                )
+        results = _baseline(sim, cursor)
         buckets.append(
             {
                 "start_time": int(cursor.timestamp()),

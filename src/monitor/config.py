@@ -58,8 +58,10 @@ class Settings(BaseSettings):
     # runs every cycle (issue #36, ADR-0004).
     raw_payload_retention_days: int = 14
 
-    # Simulator seed, so generated data is reproducible across runs.
+    # Simulator seed, so generated data is reproducible across runs, and the
+    # scenarios it injects (#38, ADR-0010).
     seed: int = 42
+    scenarios_file: str = "scenarios.yaml"
 
 
 settings = Settings()
