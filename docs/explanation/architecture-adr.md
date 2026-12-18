@@ -88,6 +88,15 @@ A collect cycle keeps its data all-or-nothing. When a usage or cost fetch
 fails, the runner writes its `collector_run` row on a separate connection, so
 the failure stays on record after the cycle's transaction rolls back.
 
+## ADR 0009: Monitor self-check alerts
+
+- Source: `docs/adr/0009-monitor-self-check-alerts.md`
+
+The staleness rule checks a list of collector sources in `rules.yaml`, each
+by its exact name, and fires when one has no successful run within an hour.
+Backfill runs never count. The probe cap alert holds for the UTC day the cap
+was reached, since the cap only resets at midnight UTC.
+
 ## Index
 
 | ADR | Decision |
@@ -100,6 +109,7 @@ the failure stays on record after the cycle's transaction rolls back.
 | 0006 | The per-key usage anomaly score |
 | 0007 | Inventory and governance rules |
 | 0008 | A failed fetch's collector_run row outlives the cycle's rollback |
+| 0009 | Monitor self-check alerts |
 
 ## Related
 

@@ -14,6 +14,8 @@ describes the alert lifecycle every rule shares, and the
 | inventory.new_entity | new_entity | warning | A key or model was first seen within `window`, and the provider has older data (ADR-0007). | [new-entity.md](../how-to/runbooks/new-entity.md) |
 | inventory.dormant_key | dormant_key | warning | A key used within `window` had no usage for `dormant_after` before that (ADR-0007). | [dormant-key.md](../how-to/runbooks/dormant-key.md) |
 | governance.unused_key | unused_key | warning | An active key first seen more than `unused_after` ago has had no usage for that long (ADR-0007). | [unused-key.md](../how-to/runbooks/unused-key.md) |
+| monitor.collector_stale | absence | critical | A listed collector source has no successful run within `max_age`, or none at all. Backfill runs never count (ADR-0009). | [collector-stale.md](../how-to/runbooks/collector-stale.md) |
+| monitor.probe_spend_cap | probe_cap | warning | The daily probe spend cap stopped a provider's probes since midnight UTC (ADR-0009). | [probe-spend-cap.md](../how-to/runbooks/probe-spend-cap.md) |
 
 ## Parameters
 
@@ -53,6 +55,17 @@ This rule takes no params.
 | Param | Default | Meaning |
 | --- | --- | --- |
 | unused_after | 14d | How long an active key may go unused. Keep it under the 30-day retention. |
+
+### absence
+
+| Param | Default | Meaning |
+| --- | --- | --- |
+| sources | (none) | The collector sources to check, each matched by its exact name, such as `anthropic.usage`. |
+| max_age | 1h | How old a source's last successful run may be. |
+
+### probe_cap
+
+This rule takes no params.
 
 ## Lifecycle settings
 

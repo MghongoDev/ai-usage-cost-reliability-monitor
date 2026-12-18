@@ -53,6 +53,8 @@ for a working example.
   [ADR-0007](docs/adr/0007-inventory-and-governance-rules.md). A failed fetch
   keeps its `collector_run` row after the cycle rolls back
   ([ADR-0008](docs/adr/0008-failed-fetch-rows-outlive-the-cycle-rollback.md)).
+  The self-check alerts for stale collectors and the probe spend cap follow
+  [ADR-0009](docs/adr/0009-monitor-self-check-alerts.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `migrations/` — Alembic migrations for the database schema.
 - `rules.yaml` — the rules the `rules` command evaluates, each with its

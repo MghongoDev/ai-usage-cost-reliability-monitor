@@ -145,8 +145,14 @@ A model with no row in the price table. Its estimated cost shows as unpriced,
 never as zero.
 
 **Stale**
-A collector whose newest run is older than its expected interval. Stale data
-counts as unknown, never as zero usage.
+A collector source whose newest successful run is older than `max_age` (1
+hour), or that has never had one. The rule judges each source on its own, by
+its exact name (ADR-0009). Stale data counts as unknown, never as zero usage.
+
+**Self-check alert**
+An alert about the monitor's own failures rather than a provider's: a stale
+collector source, or the probe spend cap stopping probes (ADR-0009). Do not
+confuse it with the heartbeat, which an outside service watches.
 
 **Heartbeat**
 An outbound ping sent on every healthy monitor cycle. An external service
