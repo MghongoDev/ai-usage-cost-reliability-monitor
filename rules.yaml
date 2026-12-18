@@ -4,8 +4,7 @@
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/how-to/runbooks/.
 #
-# Tickets #42 (stale collectors, probe cap),
-# #44 (budget projection) and #45 (SLO burn) add their rules here.
+# Tickets #44 (budget projection) and #45 (SLO burn) add their rules here.
 
 rules:
   - id: governance.key_naming
@@ -84,3 +83,32 @@ rules:
     cooldown: 1h
     reminder_interval: 7d
     runbook: unused-key.md
+
+  # Self-check (#42, ADR-0009). Each source is matched by its exact name, so
+  # a fresh cost run cannot hide a stalled usage collector. max_age allows
+  # for about four late 15-minute cycles, so one evaluation is enough to fire.
+  - id: monitor.collector_stale
+    type: absence
+    severity: critical
+    summary: A collector source has had no successful run for over an hour
+    params:
+      sources: [anthropic.usage, anthropic.cost, openai.usage, openai.cost]
+      max_age: 1h
+    for_evaluations: 1
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 4h
+    runbook: collector-stale.md
+
+  # The cap counts spend per UTC day, so the alert holds for the rest of the
+  # day and resolves once the cap resets at midnight UTC (ADR-0005, ADR-0009).
+  - id: monitor.probe_spend_cap
+    type: probe_cap
+    severity: warning
+    summary: The daily probe spend cap stopped probing
+    params: {}
+    for_evaluations: 1
+    resolve_after: 1
+    cooldown: 1h
+    reminder_interval: 24h
+    runbook: probe-spend-cap.md

@@ -66,5 +66,7 @@ def test_a_three_hour_spike_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) ->
         ).fetchall()
     assert [tuple(a) for a in alerts] == [("usage.anomaly:anthropic:key_a", "firing")]
     # One firing notice, and no reminder inside the 4-hour reminder interval.
-    assert "STILL FIRING" not in output
-    assert output.count("FIRING") == 1
+    # No collector has run here, so count only this rule's notices.
+    summary = "A key's hourly token use is far above its usual level for that hour"
+    assert f"STILL FIRING: {summary}" not in output
+    assert output.count(f"FIRING: {summary}") == 1

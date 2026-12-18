@@ -73,7 +73,8 @@ def test_a_new_key_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _alerts(db, "inventory.new_entity") == [
         ("inventory.new_entity:key:anthropic:key_new", "firing")
     ]
-    assert output.count("FIRING") == 1
+    # No collector has run here, so count only this rule's notice.
+    assert output.count("FIRING: A key or model was seen for the first time") == 1
 
 
 def test_a_dormant_key_used_again_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,7 +87,7 @@ def test_a_dormant_key_used_again_is_one_alert(db, monkeypatch: pytest.MonkeyPat
     assert _alerts(db, "inventory.dormant_key") == [
         ("inventory.dormant_key:anthropic:key_a", "firing")
     ]
-    assert output.count("FIRING") == 1
+    assert output.count("FIRING: A key with no usage for two weeks was used again") == 1
 
 
 def test_an_unused_key_is_one_alert(db, monkeypatch: pytest.MonkeyPatch) -> None:
