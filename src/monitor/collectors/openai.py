@@ -7,7 +7,7 @@ read-only AdminClient (#36, ADR-0004); long windows are split into chunks and
 each request asks for the
 width's maximum page size, and any further pages are followed to the end.
 
-Issue: #36.
+Issues: #36, #54.
 """
 
 from typing import Any

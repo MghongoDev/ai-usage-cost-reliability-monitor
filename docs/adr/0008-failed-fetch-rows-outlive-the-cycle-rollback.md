@@ -39,6 +39,10 @@ before. This applies to usage fetches and cost fetches alike.
   compares a day's usage against a cost fetch that did not run.
 - A failure costs the whole cycle's data. The next cycle re-pulls the same
   trailing window, so the loss is one cycle's delay.
+- A failed fetch's raw pages roll back with the cycle, so the response that
+  failed to parse is not kept in `raw_payload`. The `collector_run.error`
+  names the field that failed. To see the full response, fetch the same
+  window again by hand.
 - The runner opens a second connection only on failure. On the free Postgres
   (ADR-0001) that is one extra connection for a moment.
 - The separate connection cannot see rows the failed cycle wrote, and it

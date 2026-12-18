@@ -105,8 +105,8 @@ fetch keeps its row even though the cycle's data rolls back (ADR-0008).
 A field in a provider response that the normalizer does not recognize. Usage
 and cost responses are both checked, at every level of the response. Each
 collector run stores the count of them and logs a warning, naming the
-provider and endpoint, when it is above zero. A rising count means a provider has changed the shape of its
-responses.
+provider and endpoint, when it is above zero. A rising count means a
+provider has changed the shape of its responses.
 
 **Simulator**
 The FastAPI service that mimics both providers' admin and message endpoints and

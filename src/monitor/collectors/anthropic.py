@@ -5,7 +5,7 @@ Requests go through the shared read-only AdminClient, which retries only 429,
 allows is split into chunks, and each request asks for the
 width's maximum page size, and any further pages are followed to the end.
 
-Issue: #36.
+Issues: #36, #54.
 """
 
 from typing import Any
