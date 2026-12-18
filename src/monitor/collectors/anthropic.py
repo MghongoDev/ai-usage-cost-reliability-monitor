@@ -87,7 +87,8 @@ class AnthropicUsageSource:
                 "group_by": ["description"],
             }
             for _, body in self.client.get_pages(self.cost_endpoint, params):
-                rows.extend(normalize_anthropic_costs(body))
+                page_rows, _ = normalize_anthropic_costs(body)
+                rows.extend(page_rows)
         return rows
 
     def list_keys(self) -> list[dict[str, Any]]:

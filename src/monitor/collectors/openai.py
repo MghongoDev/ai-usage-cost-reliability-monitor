@@ -88,7 +88,8 @@ class OpenAIUsageSource:
                 "group_by": ["project_id", "line_item"],
             }
             for _, body in self.client.get_pages(self.cost_endpoint, params):
-                rows.extend(normalize_openai_costs(body))
+                page_rows, _ = normalize_openai_costs(body)
+                rows.extend(page_rows)
         return rows
 
     def list_keys(self) -> list[dict[str, Any]]:

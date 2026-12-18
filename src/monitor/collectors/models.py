@@ -1,4 +1,4 @@
-"""Pydantic models for Anthropic usage-report payloads.
+"""Pydantic models for provider usage and cost payloads.
 
 The spec requires: "Payloads parse into Pydantic models; unknown fields
 counted and logged; missing required fields fail loudly."
@@ -7,6 +7,10 @@ Each result is validated with extra="allow" so unknown fields are captured
 (not silently dropped), and the collector counts them. Required fields
 (model, token counts) are non-optional, so a payload missing them raises
 ValidationError instead of producing a bad row.
+
+Cost pages follow the same rule (#54): the amount and the line item are
+required, so a result without them fails the fetch instead of being stored
+as $0 or "Unknown".
 """
 
 from typing import Any
@@ -76,6 +80,77 @@ class OpenAIUsageReport(BaseModel):
 
     object: str = "page"
     data: list[OpenAIUsageBucket] = Field(default_factory=list)
+    has_more: bool = False
+    next_page: str | None = None
+
+
+class AnthropicCostResult(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    # A decimal string in cents. Required: a missing amount must not become $0.
+    amount: str
+    # The collector groups by description, so every result carries one.
+    description: str
+    currency: str = "USD"
+    cost_type: str | None = None
+    model: str | None = None
+    inference_geo: str | None = None
+    service_tier: str | None = None
+    context_window: str | None = None
+    token_type: str | None = None
+    workspace_id: str | None = None
+
+
+class AnthropicCostBucket(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    starting_at: str
+    ending_at: str
+    results: list[AnthropicCostResult] = Field(default_factory=list)
+
+
+class AnthropicCostReport(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    data: list[AnthropicCostBucket] = Field(default_factory=list)
+    has_more: bool = False
+    next_page: str | None = None
+
+
+class OpenAICostAmount(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    # Dollars. The API notes give a number; the simulator sends a decimal string.
+    value: float
+    currency: str = "usd"
+
+
+class OpenAICostResult(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    amount: OpenAICostAmount
+    # The collector groups by line_item, so every result carries one.
+    line_item: str
+    object: str | None = None
+    project_id: str | None = None
+    api_key_id: str | None = None
+    quantity: float | None = None
+
+
+class OpenAICostBucket(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    start_time: int
+    end_time: int
+    object: str | None = None
+    results: list[OpenAICostResult] = Field(default_factory=list)
+
+
+class OpenAICostReport(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    object: str = "page"
+    data: list[OpenAICostBucket] = Field(default_factory=list)
     has_more: bool = False
     next_page: str | None = None
 
