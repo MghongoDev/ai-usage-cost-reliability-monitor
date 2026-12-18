@@ -26,7 +26,8 @@ The monitor reads its settings from the environment, in
 | RUNBOOK_BASE_URL | the repository's `docs/how-to/runbooks/` on GitHub | Prefix for each rule's runbook link. |
 | HEALTHCHECKS_PING_URL | (empty) | Dead-man's switch ping URL. Defined but not yet wired to a sink. |
 | RAW_PAYLOAD_RETENTION_DAYS | 14 | Days to keep raw payloads. `monitor prune-raw` deletes older ones every cycle (ADR-0004). |
-| SEED | 42 | Simulator seed, so generated data is reproducible. |
+| SEED | 42 | Simulator seed. The same seed gives the same data (ADR-0010). |
+| SCENARIOS_FILE | scenarios.yaml | The scenarios the simulator injects ([scenarios reference](scenarios.md)). |
 
 ## Environment file
 
