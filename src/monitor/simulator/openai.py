@@ -5,7 +5,11 @@ next_page cursor, limit counted in buckets, grouping by project_id and
 api_key_id. Costs endpoint is daily-only with amount+currency and line_item
 grouping. Oversized windows and limits are rejected with a 400.
 
-Issue: #36 (pagination and window limits). ADR: 0004.
+Usage is drawn from the app's seed, then changed by the scenarios whose window
+holds each bucket; a collector outage refuses usage and cost requests.
+
+Issues: #36 (pagination and window limits), #38 (seed and scenarios).
+ADRs: 0004, 0010.
 """
 
 from datetime import UTC, datetime, timedelta

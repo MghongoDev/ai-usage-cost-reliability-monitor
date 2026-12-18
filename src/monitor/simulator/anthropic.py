@@ -5,7 +5,11 @@ against something faithful: auth headers, per-bucket-width window limits,
 page-token pagination, empty buckets for idle intervals, and null dimensions
 for console/default-scope usage.
 
-Issue: #36 (pagination and window limits). ADR: 0004.
+Usage is drawn from the app's seed, then changed by the scenarios whose window
+holds each bucket; a collector outage refuses usage and cost requests.
+
+Issues: #36 (pagination and window limits), #38 (seed and scenarios).
+ADRs: 0004, 0010.
 """
 
 from datetime import UTC, datetime, timedelta

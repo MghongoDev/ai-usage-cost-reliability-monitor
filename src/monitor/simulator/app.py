@@ -5,6 +5,9 @@ behaves like the real APIs on the awkward parts the collector has to handle:
 auth headers, per-bucket-width window limits, page-token pagination, empty
 buckets for idle intervals, and null dimensions for console/default-scope usage.
 Each provider also has a message endpoint for probes (#37).
+
+The app serves the data its seed draws and injects the scenarios it is given
+(#38, ADR-0010).
 """
 
 import time
