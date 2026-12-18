@@ -66,4 +66,3 @@ def test_the_default_app_serves_the_configured_seed_and_scenarios(
         headers=OPENAI,
     )
     assert usage.status_code == 503
-
