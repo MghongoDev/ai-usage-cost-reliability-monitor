@@ -45,12 +45,12 @@ like a provider outage.
 
 ## Consequences
 
-- The alert fires on the second failed probe, so about 15 minutes into an
-  outage.
+- The alert fires on the second failed probe, 15 to 30 minutes into an outage.
 - After a long outage the 24-hour window can keep the alert open for up to a day
   after the provider recovers.
-- With about 96 probes a day, the slow window fires on the third failure. It
-  cannot see an error rate much below 2%.
+- With a full day of 96 probes, the slow window fires on the third failure, so
+  it cannot see an error rate below about 3%. With fewer usable probes it can
+  fire on the second.
 - A network fault on the monitor's side counts as the provider being down,
   because a probe cannot tell the two apart. Both providers alerting at once
   points to the monitor's network.

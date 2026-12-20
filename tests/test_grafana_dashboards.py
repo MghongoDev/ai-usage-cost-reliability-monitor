@@ -429,6 +429,25 @@ def test_a_burn_panel_ends_at_the_current_rate_and_marks_the_alert_limit(
     assert steps[-1]["value"] == rule["params"][f"{speed}_burn"]
 
 
+def test_a_burn_panel_shows_an_outage_shorter_than_its_step(db, probed) -> None:
+    """Points are an hour apart here, and the hour of failures ends between two of them."""
+    with db.begin() as conn:
+        for number in range(20):
+            conn.execute(
+                text(
+                    "INSERT INTO probe_result (provider, probed_at, outcome, attempt_count)"
+                    " VALUES ('openai', :at, :outcome, 1)"
+                ),
+                {
+                    "at": NOW - timedelta(hours=70, minutes=5 + 15 * number),
+                    "outcome": "timeout" if 10 <= number < 14 else "ok",
+                },
+            )
+
+    burning = rows(db, "Fast burn rate (1 hour)")
+    assert max(row["burn_rate"] or 0 for row in burning if row["metric"] == "openai") == 100
+
+
 def test_the_error_mix_panel_counts_each_kind_of_failure_in_the_range(db, probed) -> None:
     assert [(row["failure"], row["probes"]) for row in rows(db, "Error mix")] == [
         ("anthropic / server_error", 2),

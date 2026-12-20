@@ -224,7 +224,7 @@
     {
       "id": 3,
       "title": "Fast burn rate (1 hour)",
-      "description": "The error rate of the hour before each point, divided by the 1% error budget. The alert fires above the dashed line once two probes have failed. A gap means the rate is unknown.",
+      "description": "The error rate of the hour before each point, divided by the 1% error budget. On a long time range, each point is the highest rate since the one before. The alert fires above the dashed line once two probes have failed. A gap means the rate is unknown.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -248,7 +248,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT t AS \"time\", h.provider AS metric, h.burn_rate\nFROM generate_series($__timeTo()::timestamptz, $__timeFrom()::timestamptz, -'$__interval'::interval) t\nCROSS JOIN provider_health(t, '1h') h\nORDER BY t, h.provider"
+          "rawSql": "SELECT\n  $__timeTo()::timestamptz - '$__interval'::interval * floor(\n    extract(epoch FROM $__timeTo()::timestamptz - t) / extract(epoch FROM '$__interval'::interval)\n  ) AS \"time\",\n  h.provider AS metric,\n  max(h.burn_rate) AS burn_rate\nFROM generate_series($__timeTo()::timestamptz, $__timeFrom()::timestamptz, interval '-15 minutes') t\nCROSS JOIN provider_health(t, '1h') h\nGROUP BY 1, h.provider\nORDER BY 1, h.provider"
         }
       ],
       "fieldConfig": {
@@ -330,7 +330,7 @@
     {
       "id": 4,
       "title": "Slow burn rate (24 hours)",
-      "description": "The error rate of the 24 hours before each point, divided by the 1% error budget. The alert fires above the dashed line once two probes have failed. A gap means the rate is unknown.",
+      "description": "The error rate of the 24 hours before each point, divided by the 1% error budget. On a long time range, each point is the highest rate since the one before. The alert fires above the dashed line once two probes have failed. A gap means the rate is unknown.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -354,7 +354,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT t AS \"time\", h.provider AS metric, h.burn_rate\nFROM generate_series($__timeTo()::timestamptz, $__timeFrom()::timestamptz, -'$__interval'::interval) t\nCROSS JOIN provider_health(t, '24h') h\nORDER BY t, h.provider"
+          "rawSql": "SELECT\n  $__timeTo()::timestamptz - '$__interval'::interval * floor(\n    extract(epoch FROM $__timeTo()::timestamptz - t) / extract(epoch FROM '$__interval'::interval)\n  ) AS \"time\",\n  h.provider AS metric,\n  max(h.burn_rate) AS burn_rate\nFROM generate_series($__timeTo()::timestamptz, $__timeFrom()::timestamptz, interval '-15 minutes') t\nCROSS JOIN provider_health(t, '24h') h\nGROUP BY 1, h.provider\nORDER BY 1, h.provider"
         }
       ],
       "fieldConfig": {
