@@ -238,6 +238,22 @@ class TestMetrics:
         assert "# TYPE monitor_probe_total counter" in text
         assert f"# TYPE {_ACTIVE_ALERTS_FAMILY} counter" in text
 
+    def test_each_metric_family_is_one_block_of_lines(self, api: MonitorAPI, seeded: None) -> None:
+        """Prometheus reads a comment per line, then that family's samples (#47)."""
+        lines = _client(api).get("/metrics").text.splitlines()
+
+        blocks: list[list[str]] = []
+        for line in lines:
+            if line.startswith("# HELP "):
+                blocks.append([])
+            blocks[-1].append(line)
+        assert len(blocks) == 5
+        for help_line, type_line, *samples in blocks:
+            family = help_line.split()[2]
+            assert type_line == f"# TYPE {family} counter"
+            assert len(samples) == 2
+            assert all(sample.startswith(family + "{") for sample in samples)
+
     def test_usage_rows_counted_per_provider(self, api: MonitorAPI, seeded: None) -> None:
         response = _client(api).get("/metrics")
         text = response.text

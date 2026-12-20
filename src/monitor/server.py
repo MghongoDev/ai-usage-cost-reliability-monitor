@@ -234,52 +234,55 @@ class MonitorAPI:
     # -- metrics ------------------------------------------------------------
 
     def _digest(self) -> str:
-        lines: list[str] = [
-            "# HELP monitor_usage_rows Total usage rows persisted, per collector.",
-            f"# TYPE {_USAGE_ROWS} counter",
-            "# HELP monitor_cost_usd Estimated spend in USD, per collector (cumulative).",
-            f"# TYPE {_COST_USD} counter",
-            "# HELP monitor_probe_ok Probe outcomes classified ok, per collector.",
-            f"# TYPE {_PROBE_OK} counter",
-            "# HELP monitor_probe_total Probe attempts, per collector.",
-            f"# TYPE {_PROBE_TOTAL} counter",
-            "# HELP monitor_active_alerts Open (non-resolved) alert events.",
-            f"# TYPE {_ACTIVE_ALERTS} counter",
-        ]
+        """Prometheus text: each family's HELP and TYPE lines, then its samples (#47)."""
+        providers = ("anthropic", "openai")
         with self._connect() as conn:
-            for provider in ("anthropic", "openai"):
-                row = conn.execute(
-                    text(
-                        """
-                        SELECT COALESCE(SUM(input_uncached), 0)
-                             + COALESCE(SUM(input_cached), 0)
-                             + COALESCE(SUM(cache_creation), 0)
-                             + COALESCE(SUM(output_tokens), 0) AS tokens,
-                             COUNT(*) AS rows
-                        FROM usage_fact
-                        WHERE provider = :provider
-                        """
-                    ),
-                    {"provider": provider},
-                ).fetchone()
-                n_rows = row.rows or 0
-                lines.append(f'{_USAGE_ROWS}{{{_LABEL_COMPONENT}="{provider}"}} {n_rows}\n')
-                lines.append(
-                    f'{_COST_USD}{{{_LABEL_COMPONENT}="{provider}"}} '
-                    f"{self._cost_usd(conn, provider)}\n"
-                )
-            for family, outcome in (
-                (_PROBE_OK, "ok"),
-                (_PROBE_TOTAL, None),
-            ):
-                counts = self._probe_outcome_count(conn, outcome)
-                for provider in ("anthropic", "openai"):
-                    lines.append(
-                        f'{family}{{{_LABEL_COMPONENT}="{provider}"}} {counts.get(provider, 0)}\n'
-                    )
-            lines.append(f'{_ACTIVE_ALERTS}{{state="firing"}} {self._active_firing(conn)}\n')
-            lines.append(f'{_ACTIVE_ALERTS}{{state="resolved"}} {self._active_resolved(conn)}\n')
-        return "".join(lines)
+            probe_ok = self._probe_outcome_count(conn, "ok")
+            probe_total = self._probe_outcome_count(conn, None)
+            families: list[tuple[str, str, str, dict[str, Any]]] = [
+                (
+                    _USAGE_ROWS,
+                    "Total usage rows persisted, per collector.",
+                    _LABEL_COMPONENT,
+                    {p: self._usage_rows(conn, p) for p in providers},
+                ),
+                (
+                    _COST_USD,
+                    "Estimated spend in USD, per collector (cumulative).",
+                    _LABEL_COMPONENT,
+                    {p: self._cost_usd(conn, p) for p in providers},
+                ),
+                (
+                    _PROBE_OK,
+                    "Probe outcomes classified ok, per collector.",
+                    _LABEL_COMPONENT,
+                    {p: probe_ok.get(p, 0) for p in providers},
+                ),
+                (
+                    _PROBE_TOTAL,
+                    "Probe attempts, per collector.",
+                    _LABEL_COMPONENT,
+                    {p: probe_total.get(p, 0) for p in providers},
+                ),
+                (
+                    _ACTIVE_ALERTS,
+                    "Open (non-resolved) alert events.",
+                    "state",
+                    {
+                        "firing": self._active_firing(conn),
+                        "resolved": self._active_resolved(conn),
+                    },
+                ),
+            ]
+        lines: list[str] = []
+        for family, description, label, samples in families:
+            lines += [f"# HELP {family} {description}", f"# TYPE {family} counter"]
+            lines += [f'{family}{{{label}="{name}"}} {value}' for name, value in samples.items()]
+        return "\n".join(lines) + "\n"
+
+    def _usage_rows(self, conn: Any, provider: str) -> int:
+        statement = text("SELECT count(*) FROM usage_fact WHERE provider = :provider")
+        return int(conn.execute(statement, {"provider": provider}).scalar_one())
 
     def _uptime(self) -> float:
         return time.monotonic() - self._started_at
