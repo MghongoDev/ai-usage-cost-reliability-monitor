@@ -152,6 +152,16 @@ fail the scan unless `.trivyignore.yaml` accepts them with a reason and an end
 date. The cost is that a newly published vulnerability can block an unrelated
 pull request.
 
+## ADR 0016: The backtest measures the real cycle
+
+- Source: `docs/adr/0016-the-backtest-measures-the-real-cycle.md`
+
+The backtest runs collect, probe, rules and prune-raw every 15 minutes of
+simulated time, each incident and the clean month in its own empty database.
+`backtest.yaml` sets the seeds, the false-alert limit and the known misses. CI
+checks the table when a pull request can change it. The cost is a 7-minute
+check on those pull requests.
+
 ## Index
 
 | ADR | Decision |
@@ -171,6 +181,7 @@ pull request.
 | 0013 | Cost is priced by day and reconciled in database views |
 | 0014 | Provider health comes from probes, and the burn alert has two windows |
 | 0015 | Three CI checks block a merge to main |
+| 0016 | The backtest measures the real cycle |
 
 ## Related
 

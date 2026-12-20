@@ -11,11 +11,12 @@ from typing import Any
 def seed_price_table() -> list[dict[str, Any]]:
     """Seed price_table from researched pricing.
 
-    Prices are USD per million tokens, split by token class. Effective dates
-    are set to 2026-10-14 (the research date). In production these would be
-    loaded from a versioned source with proper effective_from dates.
+    Prices are USD per million tokens, split by token class. They were
+    researched on 2026-10-14, and neither provider publishes when a price
+    took effect. They apply from 2026-09-01, where the simulator's history
+    and the backtest begin (#46), so no usage there is unpriced.
     """
-    effective_from = "2026-10-14"
+    effective_from = "2026-09-01"
 
     # Anthropic pricing (from docs/api-notes-anthropic.md, researched 2026-10-14)
     anthropic_prices = {

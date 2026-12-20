@@ -1,6 +1,8 @@
 """The CI checks can fail a pull request, and exceptions are written down (#48)."""
 
 import re
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -84,3 +86,56 @@ def test_a_committed_provider_key_fails_the_scan(prefix: str) -> None:
 @pytest.mark.parametrize("workflow", ["ci.yml", "pipeline.yml"])
 def test_a_workflow_can_only_read_the_repository(workflow: str) -> None:
     assert load(GITHUB / "workflows" / workflow)["permissions"] == {"contents": "read"}
+
+
+def test_pull_requests_fail_when_the_backtest_table_is_out_of_date() -> None:
+    """A change that can move the table must come with it (#46, ADR-0016)."""
+    job = load(GITHUB / "workflows" / "ci.yml")["jobs"]["backtest"]
+    (run,) = [s for s in job["steps"] if s.get("run") == "make backtest ARGS=--check"]
+
+    assert "postgres" in job["services"]
+    assert run["if"] == "steps.scope.outputs.needed == 'true'"
+
+
+def backtest_needed(*changed: str) -> bool:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "backtest_needed.py")],
+        input="\n".join(changed),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip() == "needed=true"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/monitor/rules/anomaly.py",
+        "migrations/versions/0009_x.py",
+        "rules.yaml",
+        "scenarios.yaml",
+        "backtest.yaml",
+        "budgets.yaml",
+        "uv.lock",
+        "pyproject.toml",
+        "docs/alert-eval.md",
+        ".github/workflows/ci.yml",
+        "Makefile",
+        "scripts/backtest_needed.py",
+    ],
+)
+def test_a_change_the_table_depends_on_runs_the_backtest(path: str) -> None:
+    assert backtest_needed("README.md", path)
+
+
+def test_a_change_to_docs_or_tests_alone_skips_the_backtest() -> None:
+    assert not backtest_needed("README.md", "docs/how-to/debug-a-probe.md", "tests/test_x.py")
+
+
+def test_a_failed_diff_fails_the_backtest_job_instead_of_skipping_it() -> None:
+    """Without pipefail, a failed git diff would print needed=false and pass."""
+    job = load(GITHUB / "workflows" / "ci.yml")["jobs"]["backtest"]
+    (scope,) = [s for s in job["steps"] if s.get("id") == "scope"]
+
+    assert scope["shell"] == "bash"

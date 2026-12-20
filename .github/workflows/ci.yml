@@ -91,6 +91,57 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/run-cycle
 
+  # Runs every scenario and 30 clean days, then fails if the table in
+  # docs/alert-eval.md would change (#46, ADR-0016). It takes about 7 minutes,
+  # so a pull request runs it only when it changes something the table depends
+  # on. Pushes to main and manual runs always run it.
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:18-alpine
+        env:
+          POSTGRES_USER: monitor
+          POSTGRES_PASSWORD: monitor
+          POSTGRES_DB: monitor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide whether the table can change
+        id: scope
+        # bash, not the default shell, so pipefail is on: a failed git diff
+        # must fail the job, not read as "nothing changed".
+        shell: bash
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only "origin/$BASE...HEAD" | python3 scripts/backtest_needed.py >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@v4
+        if: steps.scope.outputs.needed == 'true'
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install dependencies
+        if: steps.scope.outputs.needed == 'true'
+        run: make install
+      - name: Backtest
+        if: steps.scope.outputs.needed == 'true'
+        run: make backtest ARGS=--check
+
   trivy:
     runs-on: ubuntu-latest
     steps:

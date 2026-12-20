@@ -77,3 +77,21 @@ def test_seed_prices_restores_a_changed_price(db) -> None:
     runner.invoke(cli.app, ["seed-prices"])
     # docs/api-notes-openai.md: gpt-4o-mini output is $0.60 per million tokens.
     assert _price(db, "gpt-4o-mini", "output") == Decimal("0.60")
+
+
+def test_every_price_covers_the_backtests_history(db) -> None:
+    """The backtest runs over usage from 1 September 2026 (#46, ADR-0013).
+
+    Usage on a day before a model's price takes effect is unpriced, so an
+    earlier start date would hide the cost of the backtest's first weeks.
+    """
+    CliRunner().invoke(cli.app, ["seed-prices"])
+
+    with db.connect() as conn:
+        late = conn.execute(
+            text(
+                "SELECT provider, model, token_class FROM price_table"
+                " GROUP BY 1, 2, 3 HAVING min(effective_from) > DATE '2026-09-01'"
+            )
+        ).fetchall()
+    assert late == []

@@ -141,6 +141,32 @@ The window in generated data where a scenario is active. One scenario can
 produce many incident windows across a backtest. Do not call it an outage or
 an event.
 
+**Backtest**
+A run of the real cycle over simulated October 2026, every 15 minutes, to
+measure which incidents the rules catch and how fast. Each incident and the 30
+clean days get their own empty database. `backtest.yaml` sets it up and
+`docs/alert-eval.md` holds the result (ADR-0016). Do not call it a replay.
+
+**Detection delay**
+The time from the start of an incident's window to the first fire notice that
+names the incident's provider, and its key when the incident has one. An alert
+about the whole provider, with no key, also counts. It is a multiple of the
+15-minute cycle.
+
+**False alert**
+A fire notice during the backtest's clean days that `backtest.yaml` does not
+list as expected. The expected ones are true of the simulator's data, such as
+keys whose names break the naming pattern.
+
+**Known miss**
+An incident the backtest does not catch, listed in `backtest.yaml` with the
+rule that would catch it. A miss with no such entry fails the backtest.
+
+**Tuning seed**
+The simulator seed that rule thresholds may be adjusted against. The backtest
+table comes from a different seed, the report seed, which is never used for
+tuning.
+
 **Token class**
 One billing category of tokens: uncached input, cached input, cache creation,
 or output. Each carries its own price.
