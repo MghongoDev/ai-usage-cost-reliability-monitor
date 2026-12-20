@@ -1,4 +1,4 @@
-.PHONY: install test coverage lint typecheck up down migrate backfill collect probe rules prune-raw check-cycle cycle run demo keepalive weekly-report
+.PHONY: install test coverage lint typecheck up down migrate backfill collect probe rules prune-raw check-cycle cycle backtest run demo keepalive weekly-report
 
 install:
 	uv sync
@@ -50,6 +50,11 @@ check-cycle:
 
 # One full cycle: collect, probe, evaluate rules, then prune old raw payloads.
 cycle: collect probe rules prune-raw
+
+# Runs every scenario and 30 clean days, about 10 minutes (#46). SEED defaults to
+# report_seed in backtest.yaml; ARGS=--write updates docs/alert-eval.md.
+backtest:
+	uv run python -m monitor.backtest $(if $(SEED),--seed $(SEED)) $(ARGS)
 
 run:
 	uv run monitor run
