@@ -1,27 +1,31 @@
-# Alert evaluation table
+# Alert evaluation
 
-The backtest harness (`src/monitor/backtest.py`) runs the full pipeline
-(collector, probe, rules) over the injected simulator scenarios, plus 30
-clean days, and records, per incident: whether it alerted, the detection
-delay, and which rule caught it.
+The backtest runs the real cycle over simulated October 2026 and measures, for
+each incident in `scenarios.yaml`, whether it alerted, how long that took, and
+which rule caught it. It also counts false alerts over 30 clean days.
+[ADR-0016](adr/0016-the-backtest-measures-the-real-cycle.md) explains the
+design.
 
-The false-alert budget on clean data is 10. The table is the honest
-measurement of alert quality: do not extend thresholds on memory alone —
-run a backtest on one seed and review the table on another.
+## Results
 
-## How to run
+The table below comes from the report seed, which is never used for tuning.
+CI fails a pull request that would change it.
 
-```bash
-uv run monitor rules
-```
+<!-- backtest seed=7 start -->
+Seed 7. Thresholds tuned on seed 42.
 
-For the full backtest harness:
+| Incident | Window (UTC) | Alerted | Delay | Caught by | Also fired |
+| --- | --- | --- | --- | --- | --- |
+| runaway_loop | 01 Oct 12:00, 3h | yes | 1h 15m | usage.anomaly |  |
+| new_model | 05 Oct 00:00, 1d | yes | 15m | inventory.new_entity |  |
+| provider_outage | 08 Oct 10:00, 3h | yes | 15m | slo.burn |  |
+| collector_outage | 09 Oct 00:00, 6h | yes | 1h | monitor.collector_stale |  |
+| dormant_key_wakes | 12 Oct 09:00, 6h | yes | 15m | inventory.dormant_key |  |
+| cache_hit_collapse | 13 Oct 00:00, 12h | no |  | known miss: a cache rule that alerts when a provider's share of cached input tokens falls far below its usual share; total tokens do not change, so usage.anomaly cannot see it |  |
+| slow_usage_drift | 15 Oct 00:00, 14d | yes | 3d 21h 15m | usage.anomaly |  |
 
-```bash
-uv run python -m monitor.backtest
-```
-
-The per-incident table lands in this file after a backtest run.
+False alerts on 30 clean days: 0, with 10 allowed. The clean run also raised 16 expected alerts.
+<!-- backtest seed=7 end -->
 
 ## How alerts are counted
 
@@ -39,10 +43,44 @@ committed before any full backtest ran.
   does not count as a detection.
 - **Detection delay:** the time from the start of the window to that notice.
   Cycles run every 15 minutes, so the delay is a multiple of 15 minutes.
+- **Known miss:** an incident no rule caught. `backtest.yaml` names the rule
+  that would catch it. A miss without one fails the backtest.
 
-## Contract
+The false-alert limit is 10 fire notices in 30 days. It was set before the
+first run.
 
-Each injected incident must either alert with a measured delay, or be
-documented as a known miss with the rule that would catch it. The
-false-alert count on the clean period must fall within the budget committed
-before looking.
+## How to run
+
+The backtest needs an empty Postgres server it can create databases on, such
+as the one `make up` starts. It takes about 25 minutes on 8 cores.
+
+```bash
+make backtest                  # the report seed; prints the table
+make backtest ARGS=--check     # fails if the table above would change
+make backtest ARGS=--write     # updates the table above
+make backtest SEED=42          # the tuning seed
+```
+
+Change a threshold only after a run on the tuning seed, then regenerate the
+table with `ARGS=--write` and commit both.
+
+## Tuning run
+
+Thresholds are tuned on seed 42. This is the last tuning run, kept as a record.
+CI does not check it.
+
+<!-- backtest seed=42 start -->
+Seed 42. Thresholds tuned on seed 42.
+
+| Incident | Window (UTC) | Alerted | Delay | Caught by | Also fired |
+| --- | --- | --- | --- | --- | --- |
+| runaway_loop | 01 Oct 12:00, 3h | yes | 1h 15m | usage.anomaly |  |
+| new_model | 05 Oct 00:00, 1d | yes | 15m | inventory.new_entity |  |
+| provider_outage | 08 Oct 10:00, 3h | yes | 15m | slo.burn |  |
+| collector_outage | 09 Oct 00:00, 6h | yes | 1h | monitor.collector_stale |  |
+| dormant_key_wakes | 12 Oct 09:00, 6h | yes | 15m | inventory.dormant_key |  |
+| cache_hit_collapse | 13 Oct 00:00, 12h | no |  | known miss: a cache rule that alerts when a provider's share of cached input tokens falls far below its usual share; total tokens do not change, so usage.anomaly cannot see it |  |
+| slow_usage_drift | 15 Oct 00:00, 14d | yes | 7d 3h 15m | usage.anomaly |  |
+
+False alerts on 30 clean days: 0, with 10 allowed. The clean run also raised 16 expected alerts.
+<!-- backtest seed=42 end -->
