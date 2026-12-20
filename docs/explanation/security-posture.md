@@ -21,9 +21,12 @@ wiring points.
 - The GitHub Actions jobs run on `ubuntu-latest` and reach the database on
   a service container named `postgres` on port 5432.
 - Grafana lets anyone who can open it view the dashboards, and nobody log in.
-  Compose binds it to `127.0.0.1`. It reads the database as a role that cannot
-  write, and cannot read `raw_payload`
+  It reads the database as a role that cannot write, and cannot read
+  `raw_payload`
   ([ADR-0012](../adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
+- Compose publishes Postgres, the simulator and Grafana on `127.0.0.1` only,
+  because the local database password is in the repository.
+- The simulator's container runs as a user without root rights.
 
 ## Data
 
@@ -41,6 +44,8 @@ wiring points.
   Actions secrets, and never stored in the repo.
 - The collector wraps the admin key in a read-only transport that raises
   on any non-GET or non-HEAD method.
+- CI fails when Trivy finds a committed secret, or a high or critical
+  vulnerability ([ADR-0015](../adr/0015-checks-that-block-a-merge.md)).
 
 ## Open wiring points
 
