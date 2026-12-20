@@ -6,10 +6,11 @@ api_key_id. Costs endpoint is daily-only with amount+currency and line_item
 grouping. Oversized windows and limits are rejected with a 400.
 
 Usage is drawn from the app's seed, then changed by the scenarios whose window
-holds each bucket; a collector outage refuses usage and cost requests.
+holds each bucket; a collector outage refuses usage and cost requests. A bill
+is worked out from that same usage.
 
-Issues: #36 (pagination and window limits), #38 (seed and scenarios).
-ADRs: 0004, 0010.
+Issues: #36 (pagination and window limits), #38 (seed and scenarios),
+#44 (bills). ADRs: 0004, 0010, 0013.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -17,6 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
+from monitor.simulator.billing import day_charges
 from monitor.simulator.effects import apply_usage_effects
 from monitor.simulator.outages import apply_collector_outage
 from monitor.simulator.paging import (
@@ -96,6 +98,11 @@ def _baseline(sim: SimulatorState, hour: datetime) -> list[dict[str, Any]]:
     return results
 
 
+def _usage(sim: SimulatorState, hour: datetime) -> list[dict[str, Any]]:
+    """The usage for one hour once the active scenarios have changed it."""
+    return apply_usage_effects(sim, "openai", hour, _baseline(sim, hour), key_row)
+
+
 @openai_router.get("/v1/organization/usage/completions")
 def usage_completions(
     start_time: int = Query(...),
@@ -123,7 +130,7 @@ def usage_completions(
     cursor = start
     while cursor < end:
         bucket_end = cursor + step
-        results = apply_usage_effects(sim, "openai", cursor, _baseline(sim, cursor), key_row)
+        results = _usage(sim, cursor)
         buckets.append(
             {
                 "start_time": int(cursor.timestamp()),
@@ -161,17 +168,15 @@ def costs(
     cursor = start
     while cursor < end:
         bucket_end = cursor + timedelta(days=1)
-        results = []
-        if True:  # Daily cost aggregates always have data if there was activity
-            for project in _PROJECTS:
-                results.append(
-                    {
-                        "project_id": project,
-                        "line_item": "GPT-4o Usage",
-                        "amount": {"value": "1.25", "currency": "USD"},
-                        "quantity": 1000,
-                    }
-                )
+        results = [
+            {
+                "project_id": charge.scope,
+                "line_item": f"{charge.model}, {charge.token_type}",
+                "amount": {"value": f"{charge.usd:f}", "currency": "USD"},
+                "quantity": charge.tokens,
+            }
+            for charge in day_charges(sim, cursor, _usage, "project_id", unknown_model_as="gpt-4o")
+        ]
         buckets.append(
             {
                 "start_time": int(cursor.timestamp()),

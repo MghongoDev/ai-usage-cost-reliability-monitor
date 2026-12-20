@@ -6,10 +6,11 @@ page-token pagination, empty buckets for idle intervals, and null dimensions
 for console/default-scope usage.
 
 Usage is drawn from the app's seed, then changed by the scenarios whose window
-holds each bucket; a collector outage refuses usage and cost requests.
+holds each bucket; a collector outage refuses usage and cost requests. A bill
+is worked out from that same usage.
 
-Issues: #36 (pagination and window limits), #38 (seed and scenarios).
-ADRs: 0004, 0010.
+Issues: #36 (pagination and window limits), #38 (seed and scenarios),
+#44 (bills). ADRs: 0004, 0010, 0013.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -17,6 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
+from monitor.simulator.billing import day_charges
 from monitor.simulator.constants import VERSION
 from monitor.simulator.effects import apply_usage_effects
 from monitor.simulator.outages import apply_collector_outage
@@ -106,6 +108,11 @@ def _baseline(sim: SimulatorState, hour: datetime) -> list[dict[str, Any]]:
     return results
 
 
+def _usage(sim: SimulatorState, hour: datetime) -> list[dict[str, Any]]:
+    """The usage for one hour once the active scenarios have changed it."""
+    return apply_usage_effects(sim, "anthropic", hour, _baseline(sim, hour), key_row)
+
+
 @anthropic_router.get("/v1/organizations/usage_report/messages")
 def usage_report_messages(
     starting_at: str = Query(...),
@@ -134,7 +141,7 @@ def usage_report_messages(
     cursor = start
     while cursor < end:
         bucket_end = cursor + step
-        results = apply_usage_effects(sim, "anthropic", cursor, _baseline(sim, cursor), key_row)
+        results = _usage(sim, cursor)
         buckets.append(
             {
                 "starting_at": cursor.isoformat().replace("+00:00", "Z"),
@@ -173,23 +180,24 @@ def cost_report(
     cursor = start
     while cursor < end:
         bucket_end = cursor + timedelta(days=1)
-        results = []
-        if True:  # Daily cost aggregates always have data if there was activity
-            for workspace in _WORKSPACES:
-                results.append(
-                    {
-                        "amount": "123.78",
-                        "currency": "USD",
-                        "cost_type": "tokens",
-                        "description": "Claude Opus 5.5 Usage - Input Tokens",
-                        "model": "claude-opus-5-5",
-                        "inference_geo": "global",
-                        "service_tier": "standard",
-                        "context_window": "0-200k",
-                        "token_type": "input_tokens",
-                        "workspace_id": workspace,
-                    }
-                )
+        results = [
+            {
+                # A decimal string in cents, as the real report sends it.
+                "amount": f"{charge.usd * 100:f}",
+                "currency": "USD",
+                "cost_type": "tokens",
+                "description": f"{charge.model} Usage - {charge.token_type}",
+                "model": charge.model,
+                "inference_geo": "global",
+                "service_tier": "standard",
+                "context_window": "0-200k",
+                "token_type": charge.token_type,
+                "workspace_id": charge.scope,
+            }
+            for charge in day_charges(
+                sim, cursor, _usage, "workspace_id", unknown_model_as="claude-opus-5-5"
+            )
+        ]
         buckets.append(
             {
                 "starting_at": cursor.isoformat().replace("+00:00", "Z"),
