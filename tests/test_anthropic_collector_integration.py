@@ -5,6 +5,8 @@ payload: fetch_usage -> normalize -> upsert. Running the backfill twice must
 produce identical row counts (the idempotency guarantee).
 """
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +16,8 @@ from monitor.collectors.anthropic import AnthropicUsageSource
 from monitor.config import settings
 from monitor.db.upsert import upsert_usage_rows
 from monitor.simulator.app import create_app
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 def _simulator_response(window_start: str, window_end: str) -> httpx.Response:
@@ -66,7 +70,7 @@ class TestAnthropicCollectorIdempotency:
         )
         rows1, _ = source1.fetch_usage(window, bucket_width="1h")
         with db.begin() as conn:
-            upsert_usage_rows(conn, rows1)
+            upsert_usage_rows(conn, rows1, now=NOW)
             count1 = conn.execute(text("SELECT count(*) FROM usage_fact")).scalar_one()
 
         # Second backfill, same window
@@ -77,7 +81,7 @@ class TestAnthropicCollectorIdempotency:
         )
         rows2, _ = source2.fetch_usage(window, bucket_width="1h")
         with db.begin() as conn:
-            upsert_usage_rows(conn, rows2)
+            upsert_usage_rows(conn, rows2, now=NOW)
             count2 = conn.execute(text("SELECT count(*) FROM usage_fact")).scalar_one()
 
         assert count1 == count2
@@ -94,7 +98,7 @@ class TestAnthropicCollectorIdempotency:
         )
 
         with db.begin() as conn:
-            rows_written = run_collection(conn, source, window, bucket_width="1h")
+            rows_written = run_collection(conn, source, window, bucket_width="1h", now=NOW)
 
             run = conn.execute(
                 text(

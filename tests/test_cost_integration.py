@@ -5,6 +5,8 @@ payloads: fetch_costs -> normalize -> upsert. Also verifies the estimated
 cost query flags unpriced models.
 """
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +17,8 @@ from monitor.collectors.openai import OpenAIUsageSource
 from monitor.config import settings
 from monitor.db.upsert import estimated_cost_query, upsert_cost_rows
 from monitor.simulator.app import create_app
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 def _anthropic_cost_response() -> httpx.Response:
@@ -81,7 +85,7 @@ class TestCostCollection:
         )
         rows, _ = source.fetch_costs(("2026-10-14T00:00:00Z", "2026-10-15T00:00:00Z"))
         with db.begin() as conn:
-            upsert_cost_rows(conn, rows)
+            upsert_cost_rows(conn, rows, now=NOW)
             count = conn.execute(text("SELECT count(*) FROM cost_fact")).scalar_one()
         assert count > 0
 
@@ -93,7 +97,7 @@ class TestCostCollection:
         )
         rows, _ = source.fetch_costs((1729000000, 1729086400))
         with db.begin() as conn:
-            upsert_cost_rows(conn, rows)
+            upsert_cost_rows(conn, rows, now=NOW)
             count = conn.execute(text("SELECT count(*) FROM cost_fact")).scalar_one()
         assert count > 0
 
@@ -146,6 +150,7 @@ class TestCostCollection:
                         "extra": "{}",
                     },
                 ],
+                now=NOW,
             )
             rows = estimated_cost_query(conn)
 

@@ -5,6 +5,8 @@ interface changes. Idempotent upsert and collector_run recording work
 identically to Anthropic.
 """
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +16,8 @@ from monitor.collectors.openai import OpenAIUsageSource
 from monitor.config import settings
 from monitor.db.upsert import run_collection, upsert_usage_rows
 from monitor.simulator.app import create_app
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 def _simulator_response(window_start: int, window_end: int) -> httpx.Response:
@@ -66,7 +70,7 @@ class TestOpenAICollectorIdempotency:
         )
         rows1, _ = source1.fetch_usage(window, bucket_width="1h")
         with db.begin() as conn:
-            upsert_usage_rows(conn, rows1)
+            upsert_usage_rows(conn, rows1, now=NOW)
             count1 = conn.execute(text("SELECT count(*) FROM usage_fact")).scalar_one()
 
         source2 = OpenAIUsageSource(
@@ -76,7 +80,7 @@ class TestOpenAICollectorIdempotency:
         )
         rows2, _ = source2.fetch_usage(window, bucket_width="1h")
         with db.begin() as conn:
-            upsert_usage_rows(conn, rows2)
+            upsert_usage_rows(conn, rows2, now=NOW)
             count2 = conn.execute(text("SELECT count(*) FROM usage_fact")).scalar_one()
 
         assert count1 == count2
@@ -91,7 +95,7 @@ class TestOpenAICollectorIdempotency:
         )
 
         with db.begin() as conn:
-            rows_written = run_collection(conn, source, window, bucket_width="1h")
+            rows_written = run_collection(conn, source, window, bucket_width="1h", now=NOW)
 
             run = conn.execute(
                 text(
@@ -115,7 +119,7 @@ class TestOpenAICollectorIdempotency:
         )
         rows, _ = source.fetch_usage(window, bucket_width="1h")
         with db.begin() as conn:
-            upsert_usage_rows(conn, rows)
+            upsert_usage_rows(conn, rows, now=NOW)
             providers = conn.execute(text("SELECT DISTINCT provider FROM usage_fact")).fetchall()
         assert len(providers) == 1
         assert providers[0].provider == "openai"
