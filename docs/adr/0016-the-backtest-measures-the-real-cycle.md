@@ -28,8 +28,8 @@ database. ADR-0010 gave the simulator its own clock.
 3. **An incident runs from a day before its window to a day after it.** The
    first fire notice in that span that names the incident's provider, and its
    key when it has one, is the detection. An alert about the whole provider,
-   with no key, also counts for a key's incident. An alert the clean run also raises
-   does not count.
+   with no key, also counts for a key's incident. An alert the clean run also
+   raises over the same days does not count.
 4. **`backtest.yaml` holds the rules of the game.** It sets the seeds, the dates,
    the false-alert limit, the alerts that are true of clean data, and the known
    misses. The counting rules, the limit and the expected alerts were committed

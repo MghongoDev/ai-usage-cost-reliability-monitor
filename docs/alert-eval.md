@@ -12,7 +12,7 @@ The table below comes from the report seed, which is never used for tuning.
 CI fails a pull request that would change it.
 
 <!-- backtest seed=7 start -->
-Seed 7. Thresholds tuned on seed 42.
+Seed 7. Tuning seed 42.
 
 | Incident | Window (UTC) | Alerted | Delay | Caught by | Also fired |
 | --- | --- | --- | --- | --- | --- |
@@ -36,13 +36,13 @@ backtest ran. The known miss was added after the tuning run.
 - **False alert:** a fire notice during the 30 clean days. Alerts listed under
   `expected_on_clean_data` do not count, because they describe the simulator's
   data correctly: every key breaks the naming pattern, and four Anthropic keys
-  are never used. That list was written after a first short run showed the
-  naming alerts.
+  are never used. Each may fire once; a second fire counts as false. That list
+  was written after a first short run showed the naming alerts.
 - **Detection:** the first fire notice during an incident's window, or in the
   day after it, that names the incident's provider, and its key when the
   incident has one. An alert about the whole provider, with no key, also
-  counts. An alert that the clean run on the same seed also raises
-  does not count as a detection.
+  counts. An alert that the clean run on the same seed also raises, during
+  the same span of days, does not count as a detection.
 - **Detection delay:** the time from the start of the window to that notice.
   Cycles run every 15 minutes, so the delay is a multiple of 15 minutes.
 - **Known miss:** an incident no rule caught. `backtest.yaml` names the rule
@@ -72,7 +72,7 @@ Thresholds are tuned on seed 42. This is the last tuning run, kept as a record.
 CI does not check it.
 
 <!-- backtest seed=42 start -->
-Seed 42. Thresholds tuned on seed 42.
+Seed 42. Tuning seed 42.
 
 | Incident | Window (UTC) | Alerted | Delay | Caught by | Also fired |
 | --- | --- | --- | --- | --- | --- |
