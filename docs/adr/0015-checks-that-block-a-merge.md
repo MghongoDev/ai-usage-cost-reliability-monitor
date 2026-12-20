@@ -19,10 +19,12 @@ have passed.
    override a failed check.
 2. **A cycle is checked by what it stored.** `monitor check-cycle` exits 1
    unless each provider has usage, cost and a successful probe from the last
-   hour. It reads the time each row was fetched, so rows from earlier cycles do
-   not count. Pull requests and the scheduled workflow share one set of steps.
+   hour. CI starts from an empty database, so only the cycle that just ran can
+   pass it. In a lasting database it notices after an hour. Pull requests and the scheduled workflow share one set of steps.
 3. **High and critical findings fail the scan.** Trivy checks the packages in
-   `uv.lock`, the files for secrets, and the Dockerfile. An accepted finding
+   `uv.lock`, development tools included, the files for secrets, and the
+   Dockerfile. `trivy-secret.yaml` adds rules for Anthropic and OpenAI keys,
+   which Trivy's own rules mostly miss. An accepted finding
    goes in `.trivyignore.yaml` with a reason and an end date.
 4. **The scanner is pinned to a commit.** A tag or branch can be moved to other
    code, which would then run in our CI.

@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parent.parent
@@ -50,6 +51,7 @@ def test_the_security_scan_fails_on_high_and_critical_findings() -> None:
     assert scan["with"]["severity"] == "HIGH,CRITICAL"
     assert set(scan["with"]["scanners"].split(",")) == {"vuln", "secret", "misconfig"}
     assert scan["with"]["trivyignores"] == ".trivyignore.yaml"
+    assert scan["env"]["TRIVY_INCLUDE_DEV_DEPS"] == "true"
 
 
 def test_the_scanner_is_pinned_to_a_commit() -> None:
@@ -64,3 +66,21 @@ def test_each_accepted_finding_has_a_reason_and_an_end_date() -> None:
         for finding in findings:
             assert finding.get("statement"), f"{kind} {finding['id']} has no statement"
             assert isinstance(finding.get("expired_at"), date), f"{kind} {finding['id']}"
+
+
+@pytest.mark.parametrize(
+    "prefix", ["sk-ant-api03", "sk-ant-admin01", "sk-proj", "sk-svcacct", "sk-admin"]
+)
+def test_a_committed_provider_key_fails_the_scan(prefix: str) -> None:
+    """Trivy's own rules miss most of these, and skip Markdown files and tests."""
+    config = load(ROOT / "trivy-secret.yaml")
+    key = f"{prefix}-{'aB3_x-9' * 12}"  # made up, and joined here so the scan ignores it
+
+    assert any(re.search(rule["regex"], key) for rule in config["rules"])
+    assert {rule["severity"] for rule in config["rules"]} == {"CRITICAL"}
+    assert {"markdown", "tests"} <= set(config["disable-allow-rules"])
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "pipeline.yml"])
+def test_a_workflow_can_only_read_the_repository(workflow: str) -> None:
+    assert load(GITHUB / "workflows" / workflow)["permissions"] == {"contents": "read"}
