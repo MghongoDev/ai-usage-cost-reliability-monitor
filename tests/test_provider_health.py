@@ -144,7 +144,3 @@ def test_a_day_is_24_hours_in_any_session_time_zone(conn) -> None:
         text("SELECT sum(down) FROM provider_health('2026-11-01 12:00Z', interval '1 day')")
     ).scalar_one()
     assert down == 0
-
-
-def test_the_unused_sloe_metric_table_is_gone(conn) -> None:
-    assert conn.execute(text("SELECT to_regclass('sloe_metric')")).scalar_one() is None

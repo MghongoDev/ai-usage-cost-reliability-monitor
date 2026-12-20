@@ -34,8 +34,8 @@ loaded prices into `price_table` outside the tests. Availability counted every
    nothing and writes a `probe_skip` row with the spend and the cap. A probe
    model with no price is skipped with reason `unpriced`, because its spend
    cannot be bounded.
-4. **Record skips in their own table.** A skip is not an outage, so it does
-   not go in `probe_result`, where availability would count it as down.
+4. **Record skips in their own table.** A skip is not a probe result, so it
+   does not go in `probe_result`, which holds only probes that were sent.
 5. **Probe each provider every 15 minutes, with jitter.** `probe` sends a
    provider's probe once its last stored probe is `PROBE_INTERVAL_MINUTES`
    (default 15) old, less 5 minutes. Without the 5 minutes, a probe delayed by
