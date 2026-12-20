@@ -1,0 +1,18 @@
+# The monitor's database, read as the read-only role (#43, ADR-0012).
+# Compose sets the GRAFANA_DB_* variables.
+
+apiVersion: 1
+
+datasources:
+  - name: Monitor database
+    uid: monitor-postgres
+    type: grafana-postgresql-datasource
+    url: $__env{GRAFANA_DB_HOST}
+    user: grafana_reader
+    secureJsonData:
+      password: $__env{GRAFANA_DB_PASSWORD}
+    jsonData:
+      database: $__env{GRAFANA_DB_NAME}
+      sslmode: $__env{GRAFANA_DB_SSLMODE}
+    isDefault: true
+    editable: false

@@ -1,8 +1,7 @@
 # Control-plane HTTP API reference
 
 `monitor run` starts a FastAPI app (the **control plane**) that serves the
-collected data, probes, and metrics so Grafana and the weekly report can
-read them. It is documented here as a single reference.
+collected data, probes, and metrics over HTTP. Grafana reads Postgres instead (ADR-0012). It is documented here as a single reference.
 
 ## Start the server
 
@@ -17,7 +16,7 @@ Binds to `127.0.0.1:8001` by default. Set `--host` and `--port` to change.
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/health` | GET | Server and database reachability |
-| `/metrics` | GET | Prometheus text digest for Grafana |
+| `/metrics` | GET | Prometheus text digest |
 | `/usage` | GET | Time-bucketed usage, newest first |
 | `/cost` | GET | Daily cost, USD, newest first |
 | `/inventory` | GET | Key and scope inventory snapshots |
@@ -50,7 +49,7 @@ route's `SELECT 1`).
 
 ### GET /metrics
 
-The Prometheus text digest Grafana reads. Each metric family is a counter:
+The Prometheus text digest. Each metric family is a counter:
 
 ```
 # HELP monitor_usage_rows Total usage rows persisted, per collector.

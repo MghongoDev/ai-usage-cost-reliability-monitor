@@ -3,7 +3,8 @@
 The alerting settings (rules file, dashboard and runbook links) come from
 issue #39 and ADR-0003. The raw payload retention period comes from issue #36
 and ADR-0004. The probe keys, models, spend cap and interval come from issue
-#37 and ADR-0005.
+#37 and ADR-0005. Grafana's database password comes from issue #43 and
+ADR-0012.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql://monitor:monitor@localhost:55434/monitor"
+
+    # The password of grafana_reader, the role Grafana reads the database as
+    # (#43, ADR-0012). May stay empty for a local database only.
+    grafana_db_password: str = ""
 
     # Simulator or real provider base URLs. Both providers are read through
     # the same UsageSource interface, so switching is a config change.

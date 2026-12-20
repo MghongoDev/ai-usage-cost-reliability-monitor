@@ -1,8 +1,8 @@
 """Monitor HTTP API (control plane).
 
 Serves collected usage, cost, inventory, probe, SLO, and alert data over
-HTTP so Grafana and other dashboards can consume it. The `monitor run`
-command starts this app with uvicorn.
+HTTP. Grafana reads Postgres instead (ADR-0012). The `monitor run` command
+starts this app with uvicorn.
 
 Issue: T7-01 (Phase 7)
 ADRs: 0001 (GitHub Actions cron drives collection, Render serves Grafana),
