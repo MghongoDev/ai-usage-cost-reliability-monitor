@@ -47,7 +47,18 @@ jobs:
       - name: Migrate
         run: make migrate
       - name: Test
-        run: make test
+        run: make coverage
+      - name: Show coverage
+        run: |
+          echo "## Coverage" >> "$GITHUB_STEP_SUMMARY"
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 14
 
   # One real cycle on every pull request (#48). The scheduled workflow runs the
   # same steps.

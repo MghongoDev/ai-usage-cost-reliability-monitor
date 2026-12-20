@@ -30,3 +30,12 @@ def test_the_cycle_is_checked_for_data_after_every_command_ran() -> None:
     cycle = ["make collect", "make probe", "make rules", "make prune-raw", "make check-cycle"]
 
     assert [command for command in commands if command in cycle] == cycle
+
+
+def test_coverage_is_uploaded_and_a_missing_report_fails() -> None:
+    (upload,) = [
+        s for s in steps("ci.yml", "quality-gates") if "upload-artifact" in s.get("uses", "")
+    ]
+
+    assert "coverage.xml" in upload["with"]["path"]
+    assert upload["with"]["if-no-files-found"] == "error"

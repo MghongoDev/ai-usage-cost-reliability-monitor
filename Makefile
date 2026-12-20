@@ -1,10 +1,14 @@
-.PHONY: install test lint typecheck up down migrate backfill collect probe rules prune-raw check-cycle cycle run demo keepalive weekly-report
+.PHONY: install test coverage lint typecheck up down migrate backfill collect probe rules prune-raw check-cycle cycle run demo keepalive weekly-report
 
 install:
 	uv sync
 
 test:
 	uv run pytest
+
+# The tests, with a coverage table and the report files CI publishes (#48).
+coverage:
+	uv run pytest --cov --cov-report=term:skip-covered --cov-report=xml --cov-report=markdown:coverage.md
 
 lint:
 	uv run ruff check src tests scripts
