@@ -31,6 +31,7 @@ RANGE = (NOW - timedelta(days=7), NOW)
 TABLES = "usage_fact, cost_fact, key_inventory, collector_run, raw_payload"
 
 UNPRICED = "Models without a price"
+ALL_CLASSES = ("input_uncached", "input_cached", "cache_creation", "output")
 PANELS_WITH_DATA = (
     "Billed spend by provider",
     "Billed spend by scope",
@@ -51,7 +52,7 @@ def panel(title: str) -> dict[str, Any]:
 def expand(sql: str) -> str:
     """Replace the Grafana macros the panels use, the way the Postgres plugin does."""
     start, end = (moment.strftime("%Y-%m-%dT%H:%M:%SZ") for moment in RANGE)
-    sql = re.sub(r"\$__timeFilter\((\w+)\)", rf"\1 BETWEEN '{start}' AND '{end}'", sql)
+    sql = re.sub(r"\$__timeFilter\(([^)]*)\)", rf"\1 BETWEEN '{start}' AND '{end}'", sql)
     sql = re.sub(
         r"\$__timeGroupAlias\((\w+),\s*\$__interval\)",
         r'floor(extract(epoch from \1)/3600)*3600 AS "time"',
@@ -152,24 +153,116 @@ def test_each_token_breakdown_adds_up_to_the_usage(db, collected) -> None:
         assert sum(row["tokens"] for row in rows(db, title)) == used, title
 
 
+def add_usage(db, *, at: datetime = NOW - timedelta(hours=2), model: str | None) -> None:
+    """One usage row of 75 tokens with no scope and no key."""
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO usage_fact (provider, bucket_start, bucket_width, model,"
+                " input_uncached, output_tokens) VALUES ('openai', :at, '1h', :model, 70, 5)"
+            ),
+            {"at": at, "model": model},
+        )
+
+
+def add_bill(db, day: str) -> None:
+    """A bill of 1000 USD with no scope."""
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO cost_fact (provider, day, line_item, amount_usd)"
+                " VALUES ('openai', :day, 'usage', 1000)"
+            ),
+            {"day": day},
+        )
+
+
+@pytest.mark.parametrize("title", ("Tokens by provider", "Tokens by scope", "Tokens by key"))
+def test_a_token_panel_leaves_out_usage_before_the_range(db, collected, title: str) -> None:
+    before = rows(db, title)
+    add_usage(db, at=RANGE[0] - timedelta(hours=1), model="gpt-4o")
+
+    assert rows(db, title) == before
+
+
+@pytest.mark.parametrize("title", ("Billed spend by provider", "Billed spend by scope"))
+def test_a_spend_panel_counts_only_days_that_start_in_the_range(db, collected, title: str) -> None:
+    """The range starts at noon on 13 December, so that day's bar is off the chart."""
+    before = rows(db, title)
+    add_bill(db, "2026-12-13")
+    assert rows(db, title) == before
+
+    add_bill(db, "2026-12-14")
+    assert sum(row["usd"] for row in rows(db, title)) == sum(row["usd"] for row in before) + 1000
+
+
+def test_rows_without_a_scope_or_key_are_labelled(db, collected) -> None:
+    with db.begin() as conn:
+        conn.execute(text("TRUNCATE usage_fact, cost_fact"))
+    add_usage(db, model="gpt-4o")
+    add_bill(db, "2026-12-20")
+
+    assert [row["scope"] for row in rows(db, "Billed spend by scope")] == ["openai / (no scope)"]
+    assert [row["scope"] for row in rows(db, "Tokens by scope")] == ["openai / (no scope)"]
+    assert [row["key"] for row in rows(db, "Tokens by key")] == ["(no key)"]
+
+
 def test_the_unpriced_panel_is_empty_when_every_model_has_a_price(db, collected) -> None:
     assert rows(db, UNPRICED) == []
 
 
 def test_the_unpriced_panel_shows_a_model_missing_from_the_price_table(db, collected) -> None:
-    with db.begin() as conn:
-        conn.execute(
-            text(
-                "INSERT INTO usage_fact (provider, bucket_start, bucket_width, model,"
-                " input_uncached, output_tokens)"
-                " VALUES ('openai', :at, '1h', 'model-nobody-priced', 70, 5)"
-            ),
-            {"at": NOW - timedelta(hours=2)},
-        )
+    add_usage(db, model="model-nobody-priced")
 
     (row,) = rows(db, UNPRICED)
 
     assert (row["provider"], row["model"], row["tokens"]) == ("openai", "model-nobody-priced", 75)
+
+
+def test_the_unpriced_panel_shows_usage_without_a_model(db, collected) -> None:
+    add_usage(db, model=None)
+
+    assert [row["model"] for row in rows(db, UNPRICED)] == ["(no model)"]
+
+
+def test_the_unpriced_panel_leaves_out_usage_before_the_range(db, collected) -> None:
+    add_usage(db, at=RANGE[0] - timedelta(hours=1), model="model-nobody-priced")
+
+    assert rows(db, UNPRICED) == []
+
+
+@pytest.mark.parametrize(
+    ("classes", "starts", "ends"),
+    [
+        (ALL_CLASSES[1:], "2026-01-01", None),
+        (
+            ("input_uncached", "input_cached", "cache_creation", "output"),
+            "2026-01-01",
+            "2026-02-01",
+        ),
+        (ALL_CLASSES, "2999-01-01", None),
+    ],
+    ids=["one kind of token has no price", "the price has ended", "the price has not started"],
+)
+def test_the_unpriced_panel_shows_a_model_without_a_full_current_price(
+    db, collected, classes: tuple[str, ...], starts: str, ends: str | None
+) -> None:
+    add_usage(db, model="model-half-priced")
+    with db.begin() as conn:
+        for token_class in classes:
+            conn.execute(
+                text(
+                    "INSERT INTO price_table (provider, model, token_class, usd_per_million,"
+                    " effective_from, effective_to)"
+                    " VALUES ('openai', 'model-half-priced', :token_class, 1, :starts, :ends)"
+                ),
+                {"token_class": token_class, "starts": starts, "ends": ends},
+            )
+    try:
+        assert [row["model"] for row in rows(db, UNPRICED)] == ["model-half-priced"]
+    finally:
+        with db.begin() as conn:
+            conn.execute(text("DELETE FROM price_table WHERE model = 'model-half-priced'"))
 
 
 def test_an_alert_link_opens_the_overview_dashboard() -> None:
