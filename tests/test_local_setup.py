@@ -91,6 +91,13 @@ def test_the_http_reference_names_the_control_plane_port() -> None:
     assert set(re.findall(r"127\.0\.0\.1:(\d+)", body)) == {str(CONTROL_PLANE)}
 
 
+def test_the_demo_prints_the_ports_the_services_use() -> None:
+    recipe = (ROOT / "Makefile").read_text().split("\ndemo:\n", 1)[1].split("\n\n", 1)[0]
+
+    printed = {int(port) for port in re.findall(r"(?:localhost|127\.0\.0\.1):(\d+)", recipe)}
+    assert printed == {POSTGRES, SIMULATOR, GRAFANA, CONTROL_PLANE}
+
+
 @pytest.mark.parametrize("service", sorted(SERVICES))
 def test_every_service_reports_when_it_is_ready(service: str) -> None:
     """`make up` waits for this, so a collect straight after it finds the simulator."""

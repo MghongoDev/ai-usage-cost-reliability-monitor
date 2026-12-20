@@ -47,11 +47,20 @@ cycle: collect probe rules prune-raw
 run:
 	uv run monitor run
 
+# Everything from a fresh clone: start, migrate, run one cycle, print where to look.
+# Collects a week, the dashboards' default range (#47).
 demo:
 	$(MAKE) up
 	$(MAKE) migrate
-	$(MAKE) collect
-	$(MAKE) run
+	uv run monitor collect --days 6
+	$(MAKE) probe rules prune-raw
+	@echo
+	@echo "The demo is ready."
+	@echo "  Grafana:        http://localhost:3000/d/overview"
+	@echo "  Simulator:      http://localhost:8001/docs"
+	@echo "  Postgres:       localhost:55434"
+	@echo "  Control plane:  http://127.0.0.1:8002/docs, once you run 'make run'"
+	@echo "Run 'make down' to stop."
 
 keepalive:
 	uv run scripts/keepalive.py
