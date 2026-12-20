@@ -36,7 +36,7 @@ the control plane. Use it for a first run, not for repeated cycles.
 uv run monitor collect --provider all --days 1
 ```
 
-Fetches the trailing day of usage, cost and key inventory from the
+Fetches today's and yesterday's (UTC) usage, cost and key inventory from the
 configured providers. With the simulator the data is the same every time, because the
 seed is fixed.
 

@@ -77,8 +77,8 @@ standard deviation. The rule type that computes it is `robust_z`
 (ADR-0006).
 
 **Window**
-The time range one collector run re-fetches. Every run re-pulls the trailing
-two days.
+The time range one collector run re-fetches. Every run re-pulls today
+and the two whole UTC days before it.
 
 **Window chunk**
 One piece of a window that is longer than the provider allows in a single

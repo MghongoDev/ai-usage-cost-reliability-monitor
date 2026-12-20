@@ -8,8 +8,8 @@ A single collect, probe, and rule pass, from the command line to the rows.
 make collect
 ```
 
-`monitor collect` fetches the trailing day of usage and inventory from both
-providers and upserts them into the database. With the simulator the data is
+`monitor collect` fetches usage, cost and inventory for today and the two
+days before it (UTC) from both providers and upserts them into the database. With the simulator the data is
 deterministic, because the seed is fixed.
 
 ## 2. Probe

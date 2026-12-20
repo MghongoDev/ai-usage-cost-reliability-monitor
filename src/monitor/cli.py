@@ -91,7 +91,9 @@ def collect(
         case_sensitive=False,
         help="Provider to collect: anthropic, openai, or all.",
     ),
-    days: int = typer.Option(2, "--days", "-d", help="Collect the trailing N days (2 = 48 hours)."),
+    days: int = typer.Option(
+        2, "--days", "-d", help="Collect today and the N days before it, in UTC."
+    ),
 ) -> None:
     """Fetch usage and inventory from the providers into the data store."""
     now = _utcnow()
@@ -117,7 +119,10 @@ def _collect_provider(conn: SAConnection, provider: str, days: int, now: datetim
             base_url=config.settings.openai_base_url,
             admin_key=nonempty_or_default(config.settings.openai_admin_key),
         )
-    window = ((now - timedelta(days=days)).isoformat(), now.isoformat())
+    # Start at midnight UTC: a bill covers a whole day, so a day fetched in part
+    # would look under-estimated in reconciliation (#44, ADR-0013).
+    today = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    window = ((today - timedelta(days=days)).isoformat(), now.isoformat())
     rows = run_collection(conn, source, window, now=now)
     cost_rows = run_cost_collection(conn, source, window, now=now)
     key_rows = upsert_key_inventory_rows(conn, source.list_keys(), now=now)
