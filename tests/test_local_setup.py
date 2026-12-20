@@ -51,7 +51,6 @@ def test_the_default_settings_reach_the_compose_services() -> None:
 
 
 def test_copying_the_example_env_file_connects_to_the_compose_database() -> None:
-    copied = Settings(_env_file=ROOT / ".env.example")
     database = SERVICES["postgres"]["environment"]
 
     url = urlsplit(dotenv_values(ROOT / ".env.example")["DATABASE_URL"])
@@ -61,7 +60,10 @@ def test_copying_the_example_env_file_connects_to_the_compose_database() -> None
         database["POSTGRES_PASSWORD"],
     )
     assert url.path == f"/{database['POSTGRES_DB']}"
-    assert copied.anthropic_base_url == default("anthropic_base_url")
+
+
+def test_copying_the_example_env_file_changes_no_setting() -> None:
+    assert Settings(_env_file=ROOT / ".env.example") == Settings(_env_file=None)
 
 
 def test_the_example_env_file_names_only_settings_that_exist() -> None:
@@ -78,9 +80,10 @@ def test_compose_passes_the_seed_in_the_env_file_to_the_simulator() -> None:
 def test_a_page_names_the_ports_the_services_use(page: Path) -> None:
     body = page.read_text()
 
-    assert set(re.findall(r"\b5543\d\b", body)) <= {str(POSTGRES)}
-    for port, path in re.findall(r"(?:localhost|127\.0\.0\.1):(\d{4})\b/?([a-z]*)", body):
-        assert int(port) in (SIMULATOR, GRAFANA, CONTROL_PLANE), f"{port}/{path}"
+    for port, path in re.findall(r"(?:localhost|127\.0\.0\.1):(\d+)/?([a-z]*)", body):
+        assert int(port) in (POSTGRES, SIMULATOR, GRAFANA, CONTROL_PLANE), f"{port}/{path}"
+        if path == "d":
+            assert int(port) == GRAFANA, "dashboards are served by Grafana"
         if path in CONTROL_PLANE_PATHS:
             assert int(port) == CONTROL_PLANE, f"/{path} is served by the control plane"
 
@@ -91,11 +94,38 @@ def test_the_http_reference_names_the_control_plane_port() -> None:
     assert set(re.findall(r"127\.0\.0\.1:(\d+)", body)) == {str(CONTROL_PLANE)}
 
 
-def test_the_demo_prints_the_ports_the_services_use() -> None:
-    recipe = (ROOT / "Makefile").read_text().split("\ndemo:\n", 1)[1].split("\n\n", 1)[0]
+LABELLED = {
+    "Grafana": GRAFANA,
+    "Simulator": SIMULATOR,
+    "Postgres": POSTGRES,
+    "Control plane": CONTROL_PLANE,
+}
 
-    printed = {int(port) for port in re.findall(r"(?:localhost|127\.0\.0\.1):(\d+)", recipe)}
-    assert printed == {POSTGRES, SIMULATOR, GRAFANA, CONTROL_PLANE}
+
+@pytest.mark.parametrize("file", ["Makefile", "README.md", "docs/tutorials/quickstart.md"])
+def test_each_address_is_listed_beside_its_service(file: str) -> None:
+    """The demo prints these lines, and the README and the quick start repeat them."""
+    listed = re.findall(
+        r"^.*?(Grafana|Simulator|Postgres|Control plane)(?: \(HTTP API\))?[:| ]+[<`]?"
+        r"(?:http://)?(?:localhost|127\.0\.0\.1):(\d+)",
+        (ROOT / file).read_text(),
+        flags=re.MULTILINE,
+    )
+
+    assert {name: int(port) for name, port in listed} == LABELLED
+
+
+def test_the_simulator_listens_on_the_port_compose_publishes() -> None:
+    (mapping,) = SERVICES["simulator"]["ports"]
+    inside = mapping.split(":")[-1]
+
+    assert f'"--port", "{inside}"' in (ROOT / "Dockerfile").read_text()
+    assert f"localhost:{inside}/health" in SERVICES["simulator"]["healthcheck"]["test"][-1]
+
+
+def test_postgres_is_ready_only_once_it_accepts_network_connections() -> None:
+    """On first boot its setup server answers on the socket alone, then restarts."""
+    assert "-h 127.0.0.1" in SERVICES["postgres"]["healthcheck"]["test"][-1]
 
 
 @pytest.mark.parametrize("service", sorted(SERVICES))
