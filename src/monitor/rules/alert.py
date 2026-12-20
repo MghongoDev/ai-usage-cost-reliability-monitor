@@ -6,7 +6,8 @@ for that scope. It is not listed in rules.yaml yet, so the `rules` command
 does not run it; #44 converts it to a rule type with a runbook.
 
 The alert lifecycle itself lives in `monitor.rules.lifecycle` and
-`monitor.rules.engine` (issue #39, ADR-0003).
+`monitor.rules.engine` (issue #39, ADR-0003). The caller passes the cycle
+time (#62, ADR-0011).
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ def evaluate_budget_projection_rule(
         month: ISO month string (YYYY-MM).
         budget_usd: Budget amount for the month.
         threshold_pct: Fraction of budget at which to alert (0.0 to 1.0).
-        now: The cycle's time (#62, ADR-0011).
+        now: The cycle time (ADR-0011).
 
     Returns:
         List of alert row dicts.

@@ -105,6 +105,14 @@ Scenarios live in `scenarios.yaml`. Usage effects change the buckets that
 start inside a window; outages change the requests that arrive inside it,
 by the clock the simulator is given. Every random draw includes the seed.
 
+## ADR 0011: The cycle runs on one clock
+
+- Source: `docs/adr/0011-the-cycle-runs-on-one-clock.md`
+
+Each command reads the time from one function and passes it to everything it
+writes and compares. The backtest can then run a cycle at a past time and get
+the rows and alerts that cycle would have produced.
+
 ## Index
 
 | ADR | Decision |
@@ -119,6 +127,7 @@ by the clock the simulator is given. Every random draw includes the seed.
 | 0008 | A failed fetch's collector_run row outlives the cycle's rollback |
 | 0009 | Monitor self-check alerts |
 | 0010 | How the simulator applies scenarios |
+| 0011 | The cycle runs on one clock |
 
 ## Related
 
