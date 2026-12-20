@@ -8,8 +8,6 @@ in CI's backtest job.
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 from monitor.backtest import (
     Alert,
     IncidentResult,
