@@ -6,11 +6,15 @@ expected from batch discounts, priority-tier gaps, code execution, and
 rounding — they're investigated, not hidden.
 """
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
 from monitor.db.upsert import budget_projection_query, reconciliation_query
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture()
@@ -68,6 +72,7 @@ class TestReconciliationQuery:
                         "extra": "{}",
                     }
                 ],
+                now=NOW,
             )
             upsert_cost_rows(
                 conn,
@@ -82,6 +87,7 @@ class TestReconciliationQuery:
                         "cost_type": "tokens",
                     }
                 ],
+                now=NOW,
             )
             rows = reconciliation_query(conn)
 
@@ -129,6 +135,7 @@ class TestBudgetProjection:
                         "cost_type": "tokens",
                     },
                 ],
+                now=NOW,
             )
             rows = budget_projection_query(conn, month="2026-10-01")
 
@@ -162,6 +169,7 @@ class TestBudgetProjection:
                         "cost_type": "tokens",
                     }
                 ],
+                now=NOW,
             )
             rows = budget_projection_query(conn, month="2026-10-01")
 

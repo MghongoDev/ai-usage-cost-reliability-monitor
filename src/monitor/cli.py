@@ -87,6 +87,7 @@ def collect(
     days: int = typer.Option(2, "--days", "-d", help="Collect the trailing N days (2 = 48 hours)."),
 ) -> None:
     """Fetch usage and inventory from the providers into the data store."""
+    now = _utcnow()
     with _database_engine().begin() as conn:
         providers: tuple[str, ...] = tuple(PROVIDERS)
         if provider in PROVIDERS:
@@ -94,10 +95,10 @@ def collect(
         elif provider != "all":
             raise typer.BadParameter(f"unknown provider {provider!r}")
         for p in providers:
-            _collect_provider(conn, p, days)
+            _collect_provider(conn, p, days, now)
 
 
-def _collect_provider(conn: SAConnection, provider: str, days: int) -> None:
+def _collect_provider(conn: SAConnection, provider: str, days: int, now: datetime) -> None:
     source: UsageSource
     if provider == "anthropic":
         source = anthropic.AnthropicUsageSource(
@@ -109,12 +110,10 @@ def _collect_provider(conn: SAConnection, provider: str, days: int) -> None:
             base_url=config.settings.openai_base_url,
             admin_key=nonempty_or_default(config.settings.openai_admin_key),
         )
-    end = _utcnow()
-    start = end - timedelta(days=days)
-    window = (start.isoformat(), end.isoformat())
-    rows = run_collection(conn, source, window)
-    cost_rows = run_cost_collection(conn, source, window)
-    key_rows = upsert_key_inventory_rows(conn, source.list_keys())
+    window = ((now - timedelta(days=days)).isoformat(), now.isoformat())
+    rows = run_collection(conn, source, window, now=now)
+    cost_rows = run_cost_collection(conn, source, window, now=now)
+    key_rows = upsert_key_inventory_rows(conn, source.list_keys(), now=now)
     typer.echo(
         f"[collect] {provider}: wrote {rows} usage rows, {cost_rows} cost rows, {key_rows} key rows"
     )
@@ -275,15 +274,15 @@ def backfill(
     Every run produces the same row counts, so a backfill can be repeated.
     """
     with _database_engine().begin() as conn:
-        end = _utcnow()
+        now = _utcnow()
         for offset in range(days, 0, -1):
-            start = end - timedelta(days=offset)
-            window_end = end - timedelta(days=offset - 1)
+            start = now - timedelta(days=offset)
+            window_end = now - timedelta(days=offset - 1)
             window = (start.isoformat(), window_end.isoformat())
             for provider in PROVIDERS:
                 source = _usage_source(provider)
                 rows, unknown = source.fetch_usage(window, bucket_width="1h")
-                upsert_usage_rows(conn, rows)
+                upsert_usage_rows(conn, rows, now=now)
                 log_unknown_fields(provider, source.usage_endpoint, unknown)
                 record_collector_run(
                     conn,
@@ -293,6 +292,7 @@ def backfill(
                     rows_written=len(rows),
                     unknown_fields=unknown,
                     success=True,
+                    now=now,
                 )
         typer.echo(f"[backfill] wrote historical usage for the trailing {days} days")
 

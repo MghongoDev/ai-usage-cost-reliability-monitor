@@ -68,7 +68,7 @@ def db(monkeypatch: pytest.MonkeyPatch):
 def test_run_collection_stores_the_unknown_field_count(db) -> None:
     window = ("2026-12-15T00:00:00Z", "2026-12-16T00:00:00Z")
     with db.begin() as conn:
-        run_collection(conn, DriftingSource(), window)
+        run_collection(conn, DriftingSource(), window, now=NOW)
     with db.connect() as conn:
         stored = conn.execute(text("SELECT unknown_fields FROM collector_run")).scalar_one()
     assert stored == 3
@@ -77,14 +77,14 @@ def test_run_collection_stores_the_unknown_field_count(db) -> None:
 def test_run_collection_logs_unknown_fields(db, caplog: pytest.LogCaptureFixture) -> None:
     window = ("2026-12-15T00:00:00Z", "2026-12-16T00:00:00Z")
     with caplog.at_level(logging.WARNING), db.begin() as conn:
-        run_collection(conn, DriftingSource(), window)
+        run_collection(conn, DriftingSource(), window, now=NOW)
     assert any("3 unknown" in r.getMessage() for r in caplog.records)
 
 
 def test_run_collection_stores_every_page(db) -> None:
     window = ("2026-12-15T00:00:00Z", "2026-12-16T00:00:00Z")
     with db.begin() as conn:
-        run_collection(conn, DriftingSource(), window)
+        run_collection(conn, DriftingSource(), window, now=NOW)
     with db.connect() as conn:
         pages = conn.execute(text("SELECT params, body FROM raw_payload ORDER BY id")).fetchall()
     assert [p.body["page"] for p in pages] == [1, 2]

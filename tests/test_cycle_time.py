@@ -1,0 +1,136 @@
+"""A cycle's rows and alerts follow the clock the commands are given (#62, ADR-0011).
+
+Runs the commands themselves against the simulator with the clock set to
+October 2026, as the backtest will, and reads the rows through a separate
+connection. Any time the database fills in by itself shows up as today's date.
+"""
+
+from datetime import UTC, date, datetime
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from typer.testing import CliRunner
+
+import monitor.cli as cli
+from monitor.collectors.anthropic import AnthropicUsageSource
+from monitor.collectors.openai import OpenAIUsageSource
+from monitor.config import settings
+from monitor.probes.runner import ProbeRunner
+from monitor.simulator.app import create_app
+
+THEN = datetime(2026, 10, 20, 12, 0, tzinfo=UTC)
+TABLES = (
+    "usage_fact, cost_fact, key_inventory, collector_run, raw_payload,"
+    " probe_result, probe_skip, alert_event"
+)
+
+# Every time a cycle records, by the table and column that holds it.
+RECORDED_TIMES = (
+    ("usage_fact", "fetched_at"),
+    ("cost_fact", "fetched_at"),
+    ("key_inventory", "fetched_at"),
+    ("raw_payload", "fetched_at"),
+    ("collector_run", "started_at"),
+    ("collector_run", "finished_at"),
+    ("alert_event", "first_fired_at"),
+)
+
+
+class Clock:
+    """The time every command and the simulator read."""
+
+    def __init__(self) -> None:
+        self.now = THEN
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture()
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock()
+    simulator = TestClient(create_app(seed=42, scenarios=[], clock=clock))
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        reply = simulator.request(
+            request.method,
+            str(request.url).removeprefix("http://sim"),
+            headers=dict(request.headers),
+            content=request.content,
+        )
+        return httpx.Response(reply.status_code, json=reply.json())
+
+    transport = httpx.MockTransport(respond)
+    monkeypatch.setattr(cli, "_utcnow", clock)
+    monkeypatch.setattr(
+        cli.anthropic,
+        "AnthropicUsageSource",
+        lambda **_: AnthropicUsageSource("http://sim/anthropic", "key", transport=transport),
+    )
+    monkeypatch.setattr(
+        cli.openai,
+        "OpenAIUsageSource",
+        lambda **_: OpenAIUsageSource("http://sim/openai", "key", transport=transport),
+    )
+    monkeypatch.setattr(
+        cli.probe_runner,
+        "ProbeRunner",
+        lambda **kwargs: ProbeRunner(
+            **{**kwargs, "base_url": f"http://sim/{kwargs['provider']}", "transport": transport}
+        ),
+    )
+    return clock
+
+
+@pytest.fixture()
+def db(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(cli, "_engine", None)
+    monkeypatch.setattr(cli.config.settings, "slack_webhook_url", "")
+    engine = create_engine(settings.database_url)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {TABLES}"))
+    assert CliRunner().invoke(cli.app, ["seed-prices"]).exit_code == 0
+    yield engine
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {TABLES}"))
+    engine.dispose()
+
+
+def run(command: str) -> str:
+    result = CliRunner().invoke(cli.app, [command])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def test_a_cycle_run_in_october_records_only_october_times(db, clock: Clock) -> None:
+    for command in ("collect", "probe", "rules", "prune-raw"):
+        run(command)
+
+    with db.connect() as conn:
+        recorded = {
+            f"{table}.{column}": set(conn.execute(text(f"SELECT {column} FROM {table}")).scalars())
+            for table, column in RECORDED_TIMES
+        }
+        snapshots = set(conn.execute(text("SELECT snapshot_date FROM key_inventory")).scalars())
+
+    assert recorded == {name: {THEN} for name in recorded}
+    assert snapshots == {date(2026, 10, 20)}
+
+
+def test_a_failed_fetch_records_the_cycles_time(
+    db, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refuse = httpx.MockTransport(lambda request: httpx.Response(400, json={}))
+    monkeypatch.setattr(
+        cli.anthropic,
+        "AnthropicUsageSource",
+        lambda **_: AnthropicUsageSource("http://sim/anthropic", "key", transport=refuse),
+    )
+
+    assert CliRunner().invoke(cli.app, ["collect"]).exit_code != 0
+
+    with db.connect() as conn:
+        row = conn.execute(text("SELECT success, started_at, finished_at FROM collector_run")).one()
+    assert tuple(row) == (False, THEN, THEN)

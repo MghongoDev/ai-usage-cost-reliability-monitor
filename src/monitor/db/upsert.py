@@ -6,13 +6,16 @@ rows, unknown response fields, success, error), and every page the run fetched
 is stored in raw_payload. prune_raw_payloads deletes pages older than the
 retention period (ADR-0004).
 
-Issues: #35, #36, #54. The source supplies its own provider and endpoint labels, so
+Every write takes `now`, the time its command started, and stamps the rows with
+it, so a cycle can run at a past time (#62, ADR-0011).
+
+Issues: #35, #36, #54, #62. The source supplies its own provider and endpoint labels, so
 a run is never attributed to a different provider.
 """
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -22,23 +25,24 @@ from monitor.collectors.base import UsageSource
 logger = logging.getLogger(__name__)
 
 
-def upsert_usage_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
-    """Upsert usage_fact rows. Returns the number of rows written."""
+def upsert_usage_rows(conn: Connection, rows: list[dict[str, Any]], *, now: datetime) -> int:
+    """Upsert usage_fact rows fetched at *now*. Returns the number of rows written."""
     if not rows:
         return 0
     import json
 
     # Serialize the extra jsonb field; psycopg can't adapt a dict directly.
-    rows = [{**row, "extra": json.dumps(row.get("extra", {}))} for row in rows]
+    rows = [{**row, "extra": json.dumps(row.get("extra", {})), "now": now} for row in rows]
     stmt = text(
         """
         INSERT INTO usage_fact (
             provider, bucket_start, bucket_width, scope_id, api_key_id, model,
-            requests, input_uncached, input_cached, cache_creation, output_tokens, extra
+            requests, input_uncached, input_cached, cache_creation, output_tokens, extra,
+            fetched_at
         ) VALUES (
             :provider, :bucket_start, :bucket_width, :scope_id, :api_key_id, :model,
             :requests, :input_uncached, :input_cached, :cache_creation, :output_tokens,
-            CAST(:extra AS jsonb)
+            CAST(:extra AS jsonb), :now
         )
         ON CONFLICT (provider, bucket_start, bucket_width, dims_key)
         DO UPDATE SET
@@ -48,7 +52,7 @@ def upsert_usage_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
             cache_creation = EXCLUDED.cache_creation,
             output_tokens = EXCLUDED.output_tokens,
             extra = EXCLUDED.extra,
-            fetched_at = now()
+            fetched_at = EXCLUDED.fetched_at
         """
     )
     conn.execute(stmt, rows)
@@ -56,16 +60,22 @@ def upsert_usage_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
 
 
 def record_raw_payload(
-    conn: Connection, provider: str, endpoint: str, params: dict[str, Any], body: dict[str, Any]
+    conn: Connection,
+    provider: str,
+    endpoint: str,
+    params: dict[str, Any],
+    body: dict[str, Any],
+    *,
+    now: datetime,
 ) -> None:
-    """Store a raw payload for schema-drift investigation."""
+    """Store a raw payload fetched at *now*, for schema-drift investigation."""
     import json
 
     conn.execute(
         text(
             """
-            INSERT INTO raw_payload (provider, endpoint, params, body)
-            VALUES (:provider, :endpoint, :params, :body)
+            INSERT INTO raw_payload (provider, endpoint, params, body, fetched_at)
+            VALUES (:provider, :endpoint, :params, :body, :now)
             """
         ),
         {
@@ -73,6 +83,7 @@ def record_raw_payload(
             "endpoint": endpoint,
             "params": json.dumps(params),
             "body": json.dumps(body),
+            "now": now,
         },
     )
 
@@ -106,9 +117,13 @@ def record_collector_run(
     success: bool,
     error: str | None = None,
     unknown_fields: int = 0,
+    *,
+    now: datetime,
 ) -> None:
-    """Record a collector run. Accepts ISO strings or Unix-second integers."""
-    from datetime import UTC, datetime
+    """Record a collector run made at *now*.
+
+    The window bounds may be ISO strings or Unix-second integers.
+    """
 
     def _to_ts(val: str | int) -> str:
         if isinstance(val, int):
@@ -120,11 +135,11 @@ def record_collector_run(
             """
             INSERT INTO collector_run (
                 source, window_start, window_end, rows_written, unknown_fields,
-                success, error, finished_at
+                success, error, started_at, finished_at
             )
             VALUES (
                 :source, :window_start, :window_end, :rows_written, :unknown_fields,
-                :success, :error, now()
+                :success, :error, :now, :now
             )
             """
         ),
@@ -136,12 +151,15 @@ def record_collector_run(
             "unknown_fields": unknown_fields,
             "success": success,
             "error": error,
+            "now": now,
         },
     )
 
 
-def upsert_key_inventory_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
-    """Upsert key_inventory rows. Returns the number of rows written."""
+def upsert_key_inventory_rows(
+    conn: Connection, rows: list[dict[str, Any]], *, now: datetime
+) -> int:
+    """Upsert the key snapshot for the UTC date of *now*. Returns the number of rows written."""
     if not rows:
         return 0
     import json
@@ -150,10 +168,10 @@ def upsert_key_inventory_rows(conn: Connection, rows: list[dict[str, Any]]) -> i
         """
         INSERT INTO key_inventory (
             provider, snapshot_date, api_key_id, scope_id, name, status,
-            owner, created_at, last_used_at, extra
+            owner, created_at, last_used_at, extra, fetched_at
         ) VALUES (
-            :provider, CURRENT_DATE, :api_key_id, :scope_id, :name, :status,
-            :owner, :created_at, :last_used_at, CAST(:extra AS jsonb)
+            :provider, :snapshot_date, :api_key_id, :scope_id, :name, :status,
+            :owner, :created_at, :last_used_at, CAST(:extra AS jsonb), :now
         )
         ON CONFLICT (provider, snapshot_date, api_key_id)
         DO UPDATE SET
@@ -164,33 +182,38 @@ def upsert_key_inventory_rows(conn: Connection, rows: list[dict[str, Any]]) -> i
             created_at = EXCLUDED.created_at,
             last_used_at = EXCLUDED.last_used_at,
             extra = EXCLUDED.extra,
-            fetched_at = now()
+            fetched_at = EXCLUDED.fetched_at
         """
     )
-    rows = [{**r, "extra": json.dumps(r.get("extra", {}))} for r in rows]
+    stamp = {"snapshot_date": now.astimezone(UTC).date(), "now": now}
+    rows = [{**r, "extra": json.dumps(r.get("extra", {})), **stamp} for r in rows]
     conn.execute(stmt, rows)
     return len(rows)
 
 
-def upsert_cost_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
-    """Upsert cost_fact rows. Returns the number of rows written."""
+def upsert_cost_rows(conn: Connection, rows: list[dict[str, Any]], *, now: datetime) -> int:
+    """Upsert cost_fact rows fetched at *now*. Returns the number of rows written."""
     if not rows:
         return 0
     stmt = text(
         """
         INSERT INTO cost_fact (
-            provider, day, scope_id, line_item, amount_usd, description, cost_type
+            provider, day, scope_id, line_item, amount_usd, description, cost_type,
+            fetched_at
         )
-        VALUES (:provider, :day, :scope_id, :line_item, :amount_usd, :description, :cost_type)
+        VALUES (
+            :provider, :day, :scope_id, :line_item, :amount_usd, :description, :cost_type,
+            :now
+        )
         ON CONFLICT (provider, day, scope_key, line_item)
         DO UPDATE SET
             amount_usd = EXCLUDED.amount_usd,
             description = EXCLUDED.description,
             cost_type = EXCLUDED.cost_type,
-            fetched_at = now()
+            fetched_at = EXCLUDED.fetched_at
         """
     )
-    conn.execute(stmt, rows)
+    conn.execute(stmt, [{**row, "now": now} for row in rows])
     return len(rows)
 
 
@@ -392,8 +415,10 @@ def run_collection(
     source: UsageSource,
     window: tuple[str | int, str | int],
     bucket_width: str = "1h",
+    *,
+    now: datetime,
 ) -> int:
-    """Fetch usage, upsert, and record the run. Returns rows written.
+    """Fetch usage, upsert, and record the run at *now*. Returns rows written.
 
     This is the thin runner that ties fetch + upsert + record together so
     every collect cycle lands in collector_run and raw_payload.
@@ -406,11 +431,12 @@ def run_collection(
         window=window,
         fetch=lambda: source.fetch_usage(window, bucket_width=bucket_width),
         upsert=upsert_usage_rows,
+        now=now,
     )
 
 
 def run_cost_collection(
-    conn: Connection, source: UsageSource, window: tuple[str | int, str | int]
+    conn: Connection, source: UsageSource, window: tuple[str | int, str | int], *, now: datetime
 ) -> int:
     """Fetch costs, upsert, and record the run as `<provider>.cost`. Returns rows written."""
     return _record_fetch(
@@ -421,6 +447,7 @@ def run_cost_collection(
         window=window,
         fetch=lambda: source.fetch_costs(window),
         upsert=upsert_cost_rows,
+        now=now,
     )
 
 
@@ -432,7 +459,8 @@ def _record_fetch(
     endpoint: str,
     window: tuple[str | int, str | int],
     fetch: Callable[[], tuple[list[dict[str, Any]], int]],
-    upsert: Callable[[Connection, list[dict[str, Any]]], int],
+    upsert: Callable[..., int],
+    now: datetime,
 ) -> int:
     """Run one fetch, upsert its rows, store its pages, and record it as `<provider>.<kind>`.
 
@@ -443,7 +471,7 @@ def _record_fetch(
     run_source = f"{source.provider}.{kind}"
     try:
         rows, unknown = fetch()
-        upsert(conn, rows)
+        upsert(conn, rows, now=now)
         for page in source.raw_pages:
             record_raw_payload(
                 conn,
@@ -451,6 +479,7 @@ def _record_fetch(
                 endpoint=page.endpoint,
                 params=page.params,
                 body=page.body,
+                now=now,
             )
         log_unknown_fields(source.provider, endpoint, unknown)
         record_collector_run(
@@ -461,6 +490,7 @@ def _record_fetch(
             rows_written=len(rows),
             unknown_fields=unknown,
             success=True,
+            now=now,
         )
         return len(rows)
     except Exception as exc:
@@ -475,5 +505,6 @@ def _record_fetch(
                 rows_written=0,
                 success=False,
                 error=str(exc),
+                now=now,
             )
         raise

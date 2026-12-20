@@ -5,6 +5,8 @@ payloads: list_keys -> normalize -> upsert. Running the snapshot twice must
 produce identical row counts (idempotent per day).
 """
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +17,8 @@ from monitor.collectors.openai import OpenAIUsageSource
 from monitor.config import settings
 from monitor.db.upsert import unused_keys_query, upsert_key_inventory_rows
 from monitor.simulator.app import create_app
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 def _anthropic_inventory_response() -> httpx.Response:
@@ -76,12 +80,12 @@ class TestInventoryCollection:
         )
         rows1 = source.list_keys()
         with db.begin() as conn:
-            upsert_key_inventory_rows(conn, rows1)
+            upsert_key_inventory_rows(conn, rows1, now=NOW)
             count1 = conn.execute(text("SELECT count(*) FROM key_inventory")).scalar_one()
 
         rows2 = source.list_keys()
         with db.begin() as conn:
-            upsert_key_inventory_rows(conn, rows2)
+            upsert_key_inventory_rows(conn, rows2, now=NOW)
             count2 = conn.execute(text("SELECT count(*) FROM key_inventory")).scalar_one()
 
         assert count1 == count2
@@ -95,12 +99,12 @@ class TestInventoryCollection:
         )
         rows1 = source.list_keys()
         with db.begin() as conn:
-            upsert_key_inventory_rows(conn, rows1)
+            upsert_key_inventory_rows(conn, rows1, now=NOW)
             count1 = conn.execute(text("SELECT count(*) FROM key_inventory")).scalar_one()
 
         rows2 = source.list_keys()
         with db.begin() as conn:
-            upsert_key_inventory_rows(conn, rows2)
+            upsert_key_inventory_rows(conn, rows2, now=NOW)
             count2 = conn.execute(text("SELECT count(*) FROM key_inventory")).scalar_one()
 
         assert count1 == count2
@@ -114,7 +118,7 @@ class TestInventoryCollection:
         )
         rows = source.list_keys()
         with db.begin() as conn:
-            upsert_key_inventory_rows(conn, rows)
+            upsert_key_inventory_rows(conn, rows, now=NOW)
             # All keys are unused (no usage_fact rows yet)
             unused = unused_keys_query(conn, days=30)
             assert len(unused) == len(rows)
