@@ -142,6 +142,16 @@ as down. An hour without a usable probe result is unknown. The alert fires when
 the last hour or the last day burns the 1% error budget too fast. The cost is
 that it can stay open for up to a day after a long outage ends.
 
+## ADR 0015: Three CI checks block a merge to main
+
+- Source: `docs/adr/0015-checks-that-block-a-merge.md`
+
+A merge needs the tests, one real cycle and the security scan to pass.
+`check-cycle` judges the cycle by the rows it stored. High and critical findings
+fail the scan unless `.trivyignore.yaml` accepts them with a reason and an end
+date. The cost is that a newly published vulnerability can block an unrelated
+pull request.
+
 ## Index
 
 | ADR | Decision |
@@ -160,6 +170,7 @@ that it can stay open for up to a day after a long outage ends.
 | 0012 | Grafana reads Postgres as a read-only role |
 | 0013 | Cost is priced by day and reconciled in database views |
 | 0014 | Provider health comes from probes, and the burn alert has two windows |
+| 0015 | Three CI checks block a merge to main |
 
 ## Related
 

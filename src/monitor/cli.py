@@ -5,6 +5,7 @@ Commands:
 - probe      Send canary probes to a provider and store the results.
 - rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
 - prune-raw  Delete raw payloads older than the retention period (#36, ADR-0004).
+- check-cycle Fail unless the cycle that just ran left data behind (#48).
 - seed-prices Load the researched prices into price_table (#37, ADR-0005).
 - load-budgets Load the monthly budgets in budgets.yaml (#44, ADR-0013).
 - set-grafana-password Set the password Grafana's read-only role logs in with (#43, ADR-0012).
@@ -34,6 +35,7 @@ from monitor.budgets import load_budgets
 from monitor.collectors import anthropic, openai
 from monitor.collectors.base import UsageSource
 from monitor.collectors.cost import seed_price_table
+from monitor.cycle_check import missing_data
 from monitor.db.upsert import (
     log_unknown_fields,
     prune_raw_payloads,
@@ -261,6 +263,18 @@ def prune_raw() -> None:
     with _database_engine().begin() as conn:
         deleted = prune_raw_payloads(conn, _utcnow(), days)
     typer.echo(f"[prune-raw] deleted {deleted} raw payloads older than {days} days")
+
+
+@app.command("check-cycle")
+def check_cycle() -> None:
+    """Exit 1 unless each provider has usage, cost and a successful probe from the last hour."""
+    with _database_engine().connect() as conn:
+        missing = missing_data(conn, PROVIDERS, _utcnow())
+    for line in missing:
+        typer.echo(f"[check-cycle] {line}", err=True)
+    if missing:
+        raise typer.Exit(code=1)
+    typer.echo("[check-cycle] ok: each provider has usage, cost and a successful probe")
 
 
 @app.command("seed-prices")

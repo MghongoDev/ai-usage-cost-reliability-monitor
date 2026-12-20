@@ -11,6 +11,10 @@ COPY src/ src/
 COPY scenarios.yaml ./
 RUN uv sync --locked --no-dev
 
+# The simulator only reads its files, so it needs no root rights (#48).
+RUN useradd --system --no-create-home simulator
+USER simulator
+
 EXPOSE 8001
 
 # Run from the venv: `uv run` would install the development tools at each start.

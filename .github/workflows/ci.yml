@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -47,17 +50,63 @@ jobs:
       - name: Migrate
         run: make migrate
       - name: Test
-        run: make test
+        run: make coverage
+      - name: Show coverage
+        run: |
+          echo "## Coverage" >> "$GITHUB_STEP_SUMMARY"
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  # One real cycle on every pull request (#48). The scheduled workflow runs the
+  # same steps.
+  cycle-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANTHROPIC_BASE_URL: http://localhost:8001/anthropic
+      OPENAI_BASE_URL: http://localhost:8001/openai
+      # The wait spreads probes out over time, which a single cycle does not need.
+      PROBE_JITTER_SECONDS: "0"
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:18-alpine
+        env:
+          POSTGRES_USER: monitor
+          POSTGRES_PASSWORD: monitor
+          POSTGRES_DB: monitor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-cycle
 
   trivy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+      # Pinned to a commit, v0.36.0: a tag or branch can be moved to other code.
+      - name: Scan packages, secrets and the Dockerfile
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        env:
+          # CI and contributors run the development tools, so scan those too.
+          TRIVY_INCLUDE_DEV_DEPS: "true"
         with:
           scan-type: fs
           scan-ref: "."
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: 1
           format: table
-          # Report-only for now; making it blocking is tracked separately.
-          exit-code: 0
+          # Accepted findings, each with a reason and an end date (#48).
+          trivyignores: .trivyignore.yaml

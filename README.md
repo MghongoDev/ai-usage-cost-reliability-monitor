@@ -80,8 +80,13 @@ one command at a time.
   Alert runbooks are how-to guides, in `docs/how-to/runbooks/`.
 - `GLOSSARY.md` — domain vocabulary.
 
+Every pull request must pass the tests, one real cycle and a security scan
+([ADR-0015](docs/adr/0015-checks-that-block-a-merge.md),
+[how to fix a failing check](docs/how-to/fix-a-failing-check.md)).
+
 The GitHub Actions scheduler runs `collect`, `probe`, `rules` and `prune-raw`
-on a cron. Grafana reads Postgres directly, as a role that cannot write; Compose
+on a cron, then checks that they stored data. Grafana reads Postgres directly,
+as a role that cannot write; Compose
 runs it locally, and a free Render service will host it (#49). The scheduler also pings a dead-man's switch when a cycle completes
 without error.
 
@@ -111,7 +116,6 @@ checked against the spec (#1), and its checklist is
 Still to come:
 
 - a backtest of the rules against the simulator's scenarios (#46)
-- stricter CI gates (#48)
 - the Render deployment (#49). Until then each scheduled run starts with an
   empty database.
 - the weekly report and other operations jobs on collected data (#50)

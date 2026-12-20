@@ -1,7 +1,7 @@
 name: Pipeline
 
 # The scheduled cycle (ADR-0001): collect, probe, evaluate rules and prune old
-# raw payloads (ADR-0004), then ping the dead-man's switch. Until the deployed
+# raw payloads (ADR-0004), check that data was stored (ADR-0015), then ping the dead-man's switch. Until the deployed
 # database exists, the cycle runs against a fresh Postgres service and a
 # simulator started in the job, so it proves the cycle runs end to end but
 # keeps no history.
@@ -10,6 +10,9 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: pipeline
@@ -40,46 +43,7 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-        with:
-          python-version: "3.12"
-          enable-cache: true
-      - name: Install dependencies
-        run: make install
-      - name: Migrate
-        run: make migrate
-      - name: Start simulator
-        run: |
-          # Run from the venv, not through `uv run`: a live `uv run` holds the
-          # uv cache lock, and setup-uv's post step then hangs on cache prune.
-          nohup .venv/bin/python -m uvicorn monitor.simulator.app:app --port 8001 \
-            > simulator.log 2>&1 &
-          echo $! > simulator.pid
-          for _ in $(seq 1 30); do
-            curl -s -o /dev/null localhost:8001/ && exit 0
-            sleep 1
-          done
-          cat simulator.log
-          exit 1
-      - name: Collect
-        run: make collect
-      - name: Probe
-        run: make probe
-      - name: Evaluate rules
-        run: make rules
-      - name: Prune old raw payloads
-        if: always()
-        run: make prune-raw
-      - name: Stop simulator
-        if: always()
-        run: if [ -f simulator.pid ]; then kill "$(cat simulator.pid)" || true; fi
-      - name: Upload simulator log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: simulator-log
-          path: simulator.log
-          retention-days: 3
+      - uses: ./.github/actions/run-cycle
       - name: Ping dead-man's switch
         if: always()
         env:

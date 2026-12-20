@@ -7,7 +7,7 @@ services:
       POSTGRES_DB: monitor
     ports:
       # Not 5432, which a Postgres installed on this machine would hold.
-      - "55434:5432"
+      - "127.0.0.1:55434:5432"
     volumes:
       # PG 18+ images want the volume at the parent dir so pg_upgrade works.
       - pgdata:/var/lib/postgresql
@@ -22,7 +22,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
       # The seed, from .env when set there, and the scenarios the simulator injects
       # (#38, ADR-0010).

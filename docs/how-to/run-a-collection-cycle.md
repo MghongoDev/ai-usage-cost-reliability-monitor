@@ -80,6 +80,15 @@ uv run monitor prune-raw
 Deletes raw payloads older than `RAW_PAYLOAD_RETENTION_DAYS` (14 by default)
 and prints how many it deleted. See ADR-0004.
 
+## Check the cycle worked
+
+```bash
+make check-cycle
+```
+
+This exits 1 unless each provider has usage, cost and a successful probe from
+the last hour. CI runs it after every cycle (ADR-0015).
+
 ## What changes in the database
 
 - `usage_fact` gains new buckets.
