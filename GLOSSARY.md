@@ -130,6 +130,12 @@ One full pass of collect, probe, rule evaluation, and raw payload pruning. Local
 every 15 minutes under the scheduler; in the deployed instance a scheduled
 workflow triggers it.
 
+**Cycle time**
+The time a command reads from its clock and uses for every row it writes and
+every comparison it makes. It is the current time, except in a test or a
+backtest, which sets it. `probe` reads its clock again for each probe
+(ADR-0011). Not the time a cycle takes to run.
+
 **Incident**
 The window in generated data where a scenario is active. One scenario can
 produce many incident windows across a backtest. Do not call it an outage or

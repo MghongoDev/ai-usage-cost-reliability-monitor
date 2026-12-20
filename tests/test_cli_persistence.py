@@ -4,6 +4,7 @@ The tests invoke the commands themselves and read the result through a separate
 connection, so a command that only writes inside a rolled-back transaction fails.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -21,6 +22,8 @@ from monitor.simulator.app import create_app
 
 DATABASE_URL = settings.database_url
 _READ_ENGINE = create_engine(DATABASE_URL)
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 def _read_connect():
@@ -149,7 +152,7 @@ def test_run_collection_labels_rows_with_the_source_provider(db) -> None:
     window = ("2026-11-17T10:00:00+00:00", "2026-11-17T11:00:00+00:00")
 
     with _read_begin() as conn:
-        run_collection(conn, source, window)
+        run_collection(conn, source, window, now=NOW)
         run_source = conn.execute(
             text("SELECT source FROM collector_run ORDER BY id DESC LIMIT 1")
         ).scalar_one()

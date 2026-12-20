@@ -54,7 +54,9 @@ for a working example.
   keeps its `collector_run` row after the cycle rolls back
   ([ADR-0008](docs/adr/0008-failed-fetch-rows-outlive-the-cycle-rollback.md)).
   The self-check alerts for stale collectors and the probe spend cap follow
-  [ADR-0009](docs/adr/0009-monitor-self-check-alerts.md).
+  [ADR-0009](docs/adr/0009-monitor-self-check-alerts.md). Every command in a
+  cycle takes the time from one clock, so a cycle can run at a past time
+  ([ADR-0011](docs/adr/0011-the-cycle-runs-on-one-clock.md)).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `scenarios.yaml` — the incidents the simulator injects
   ([scenarios reference](docs/reference/scenarios.md),

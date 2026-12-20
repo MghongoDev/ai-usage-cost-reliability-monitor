@@ -6,11 +6,15 @@ expected from batch discounts, priority-tier gaps, code execution, and
 rounding — they're investigated, not hidden.
 """
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
 from monitor.db.upsert import budget_projection_query, reconciliation_query
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture()
@@ -68,6 +72,7 @@ class TestReconciliationQuery:
                         "extra": "{}",
                     }
                 ],
+                now=NOW,
             )
             upsert_cost_rows(
                 conn,
@@ -82,6 +87,7 @@ class TestReconciliationQuery:
                         "cost_type": "tokens",
                     }
                 ],
+                now=NOW,
             )
             rows = reconciliation_query(conn)
 
@@ -129,17 +135,19 @@ class TestBudgetProjection:
                         "cost_type": "tokens",
                     },
                 ],
+                now=NOW,
             )
-            rows = budget_projection_query(conn, month="2026-10-01")
+            rows = budget_projection_query(
+                conn, month="2026-10-01", now=datetime(2026, 10, 14, 12, 0, tzinfo=UTC)
+            )
 
         wrkspc_01 = [r for r in rows if r.scope_id == "wrkspc_01"]
         assert len(wrkspc_01) == 1
         row = wrkspc_01[0]
         assert row.mtd_usd == pytest.approx(10.00, rel=1e-3)
         assert row.budget_usd == pytest.approx(100.00, rel=1e-3)
-        # 14 days into a 31-day month, $10 spent -> projected ~$22
-        assert row.projected_usd > row.mtd_usd
-        assert row.projected_usd < row.budget_usd * 2
+        # 14 days into a 31-day month, $10 spent: 10 / 14 * 31
+        assert float(row.projected_usd) == pytest.approx(22.14, abs=0.01)
 
     def test_percent_of_budget(self, db) -> None:
         from monitor.db.upsert import upsert_budget_rows, upsert_cost_rows
@@ -162,8 +170,11 @@ class TestBudgetProjection:
                         "cost_type": "tokens",
                     }
                 ],
+                now=NOW,
             )
-            rows = budget_projection_query(conn, month="2026-10-01")
+            rows = budget_projection_query(
+                conn, month="2026-10-01", now=datetime(2026, 10, 14, 12, 0, tzinfo=UTC)
+            )
 
         row = [r for r in rows if r.scope_id == "wrkspc_01"][0]
         assert row.pct_of_budget == pytest.approx(50.0, rel=1e-2)
