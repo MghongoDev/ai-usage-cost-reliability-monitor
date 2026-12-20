@@ -168,4 +168,4 @@ def test_a_newer_price_replaces_the_older_one_instead_of_adding_to_it(db) -> Non
     _past_probe(db, NOW - timedelta(hours=1), 1_000_000, 1_000_000)
 
     with db.connect() as conn:
-        assert spend_today(conn, NOW) == 8
+        assert cli.probe_budget.spend_today(conn, NOW) == 8
