@@ -92,11 +92,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+      # Pinned to a commit, v0.36.0: a tag or branch can be moved to other code.
+      - name: Scan packages, secrets and the Dockerfile
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: fs
           scan-ref: "."
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: 1
           format: table
-          # Report-only for now; making it blocking is tracked separately.
-          exit-code: 0
+          # Accepted findings, each with a reason and an end date (#48).
+          trivyignores: .trivyignore.yaml

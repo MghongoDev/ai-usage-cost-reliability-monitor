@@ -1,0 +1,6 @@
+# Security findings accepted for now (#48). Each entry needs an id, a statement
+# that says why it is safe to wait, and an expired_at date. After that date the
+# scan fails again. docs/how-to/fix-a-failing-check.md has an example.
+vulnerabilities: []
+misconfigurations: []
+secrets: []

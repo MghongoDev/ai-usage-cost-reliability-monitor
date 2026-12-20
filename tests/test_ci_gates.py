@@ -1,5 +1,7 @@
 """The CI checks can fail a pull request, and exceptions are written down (#48)."""
 
+import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -39,3 +41,26 @@ def test_coverage_is_uploaded_and_a_missing_report_fails() -> None:
 
     assert "coverage.xml" in upload["with"]["path"]
     assert upload["with"]["if-no-files-found"] == "error"
+
+
+def test_the_security_scan_fails_on_high_and_critical_findings() -> None:
+    (scan,) = [s for s in steps("ci.yml", "trivy") if "trivy-action" in s.get("uses", "")]
+
+    assert str(scan["with"]["exit-code"]) == "1"
+    assert scan["with"]["severity"] == "HIGH,CRITICAL"
+    assert set(scan["with"]["scanners"].split(",")) == {"vuln", "secret", "misconfig"}
+    assert scan["with"]["trivyignores"] == ".trivyignore.yaml"
+
+
+def test_the_scanner_is_pinned_to_a_commit() -> None:
+    """A tag or branch can be moved to other code; a commit cannot."""
+    (scan,) = [s for s in steps("ci.yml", "trivy") if "trivy-action" in s.get("uses", "")]
+
+    assert re.fullmatch(r"aquasecurity/trivy-action@[0-9a-f]{40}", scan["uses"])
+
+
+def test_each_accepted_finding_has_a_reason_and_an_end_date() -> None:
+    for kind, findings in load(ROOT / ".trivyignore.yaml").items():
+        for finding in findings:
+            assert finding.get("statement"), f"{kind} {finding['id']} has no statement"
+            assert isinstance(finding.get("expired_at"), date), f"{kind} {finding['id']}"
