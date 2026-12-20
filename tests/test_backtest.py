@@ -19,6 +19,7 @@ from monitor.backtest import (
     load_plan,
     render,
     run_cycles,
+    unexplained,
 )
 from monitor.config import settings
 from monitor.simulator.scenarios import Scenario
@@ -156,7 +157,7 @@ def test_a_miss_names_the_rule_that_would_catch_it() -> None:
     assert f"tuned on seed {PLAN.tuning_seed}" in table.lower()
 
 
-def test_a_miss_nobody_explained_stops_the_report() -> None:
+def test_a_miss_nobody_explained_is_shown_and_fails_the_backtest() -> None:
     report = Report(
         seed=7,
         incidents=[IncidentResult(RUNAWAY, caught_by=None, delay=None, also=[])],
@@ -164,5 +165,9 @@ def test_a_miss_nobody_explained_stops_the_report() -> None:
         false_alerts=[],
     )
 
-    with pytest.raises(ValueError, match="runaway_loop"):
-        render(report, PLAN, known_misses={})
+    table = render(report, PLAN, known_misses={})
+
+    assert "| runaway_loop |" in table
+    assert "no reason given" in table
+    assert unexplained(report, {}) == ["runaway_loop"]
+    assert unexplained(report, {"runaway_loop": "a per-key spend rule"}) == []

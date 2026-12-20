@@ -157,12 +157,13 @@ class _Recorder:
             )
 
 
-def _transport(seed: int, scenarios: list[Scenario], clock: _Clock) -> httpx.MockTransport:
-    """The simulator, reached in process. A wait past the probe timeout raises one."""
-    waited: list[float] = []
-    simulator = TestClient(
-        create_app(seed=seed, scenarios=scenarios, clock=clock, sleep=waited.append)
-    )
+def _transport(simulator: TestClient, waited: list[float]) -> httpx.MockTransport:
+    """The simulator, reached in process. A wait past the probe timeout raises one.
+
+    `simulator` must be open (used as a context manager): a closed TestClient
+    starts an event loop thread for every request, which made collect about
+    a third slower.
+    """
 
     def respond(request: httpx.Request) -> httpx.Response:
         waited.clear()
@@ -186,7 +187,10 @@ def _no_wait(_seconds: float) -> None:
 @contextmanager
 def _wired(url: str, seed: int, scenarios: list[Scenario], clock: _Clock) -> Iterator[_Recorder]:
     """Point the CLI's clock, sources, probes, sink and database at this run."""
-    transport = _transport(seed, scenarios, clock)
+    waited: list[float] = []
+    app = create_app(seed=seed, scenarios=scenarios, clock=clock, sleep=waited.append)
+    simulator = TestClient(app).__enter__()
+    transport = _transport(simulator, waited)
     recorder = _Recorder(clock)
     engine = create_engine(url)
 
@@ -228,6 +232,7 @@ def _wired(url: str, seed: int, scenarios: list[Scenario], clock: _Clock) -> Ite
             yield recorder
         finally:
             engine.dispose()
+            simulator.__exit__(None, None, None)
 
 
 def _invoke(*args: str) -> tuple[int, str]:
@@ -357,17 +362,17 @@ def _span(delta: timedelta) -> str:
     return " ".join(p for p in parts if p) or "0m"
 
 
-def render(report: Report, plan: Plan, known_misses: dict[str, str]) -> str:
-    """The table for docs/alert-eval.md. A miss with no stated rule is an error."""
-    unexplained = [
+def unexplained(report: Report, known_misses: dict[str, str]) -> list[str]:
+    """Incidents missed with no rule named in backtest.yaml known_misses."""
+    return [
         r.scenario.name
         for r in report.incidents
         if r.caught_by is None and r.scenario.name not in known_misses
     ]
-    if unexplained:
-        raise ValueError(
-            "missed with no rule named in backtest.yaml known_misses: " + ", ".join(unexplained)
-        )
+
+
+def render(report: Report, plan: Plan, known_misses: dict[str, str]) -> str:
+    """The table for docs/alert-eval.md."""
     lines = [
         f"Seed {report.seed}. Thresholds tuned on seed {plan.tuning_seed}.",
         "",
@@ -377,7 +382,9 @@ def render(report: Report, plan: Plan, known_misses: dict[str, str]) -> str:
     for r in report.incidents:
         window = f"{r.scenario.start:%d %b %H:%M}, {_span(r.scenario.duration)}"
         if r.caught_by is None or r.delay is None:
-            row = ["no", "", f"known miss: {known_misses[r.scenario.name]}", ""]
+            reason = known_misses.get(r.scenario.name)
+            note = f"known miss: {reason}" if reason else "no reason given"
+            row = ["no", "", note, ""]
         else:
             row = ["yes", _span(r.delay), r.caught_by, ", ".join(r.also)]
         lines.append("| " + " | ".join([r.scenario.name, window, *row]) + " |")
@@ -468,8 +475,19 @@ def main(argv: list[str] | None = None) -> int:
     elif args.check and updated != doc:
         print(f"[backtest] the seed {seed} table in {doc_path} is out of date", file=sys.stderr)
         return 1
+    failed = False
     if len(report.false_alerts) > plan.false_alert_budget:
         print("[backtest] more false alerts than the budget allows", file=sys.stderr)
+        failed = True
+    missed = unexplained(report, plan.known_misses)
+    if missed:
+        names = ", ".join(missed)
+        print(
+            f"[backtest] missed with no rule in backtest.yaml known_misses: {names}",
+            file=sys.stderr,
+        )
+        failed = True
+    if failed:
         return 1
     return 0
 
