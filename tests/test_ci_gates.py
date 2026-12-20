@@ -121,6 +121,8 @@ def backtest_needed(*changed: str) -> bool:
         "pyproject.toml",
         "docs/alert-eval.md",
         ".github/workflows/ci.yml",
+        "Makefile",
+        "scripts/backtest_needed.py",
     ],
 )
 def test_a_change_the_table_depends_on_runs_the_backtest(path: str) -> None:
@@ -129,3 +131,11 @@ def test_a_change_the_table_depends_on_runs_the_backtest(path: str) -> None:
 
 def test_a_change_to_docs_or_tests_alone_skips_the_backtest() -> None:
     assert not backtest_needed("README.md", "docs/how-to/debug-a-probe.md", "tests/test_x.py")
+
+
+def test_a_failed_diff_fails_the_backtest_job_instead_of_skipping_it() -> None:
+    """Without pipefail, a failed git diff would print needed=false and pass."""
+    job = load(GITHUB / "workflows" / "ci.yml")["jobs"]["backtest"]
+    (scope,) = [s for s in job["steps"] if s.get("id") == "scope"]
+
+    assert scope["shell"] == "bash"

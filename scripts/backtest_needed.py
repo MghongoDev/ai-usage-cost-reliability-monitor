@@ -11,7 +11,7 @@ import sys
 TABLE_INPUTS = re.compile(
     r"^(src/|migrations/|alembic\.ini$|pyproject\.toml$|uv\.lock$|rules\.yaml$"
     r"|scenarios\.yaml$|backtest\.yaml$|budgets\.yaml$|docs/alert-eval\.md$"
-    r"|\.github/workflows/ci\.yml$)"
+    r"|\.github/workflows/ci\.yml$|Makefile$|scripts/backtest_needed\.py$)"
 )
 
 

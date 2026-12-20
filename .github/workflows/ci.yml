@@ -118,6 +118,9 @@ jobs:
           fetch-depth: 0
       - name: Decide whether the table can change
         id: scope
+        # bash, not the default shell, so pipefail is on: a failed git diff
+        # must fail the job, not read as "nothing changed".
+        shell: bash
         env:
           BASE: ${{ github.base_ref }}
         run: |
