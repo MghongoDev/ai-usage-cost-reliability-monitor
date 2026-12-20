@@ -24,8 +24,9 @@ services:
     ports:
       - "8001:8001"
     environment:
-      # The seed and the scenarios the simulator injects (#38, ADR-0010).
-      SEED: "42"
+      # The seed, from .env when set there, and the scenarios the simulator injects
+      # (#38, ADR-0010).
+      SEED: ${SEED:-42}
       SCENARIOS_FILE: scenarios.yaml
     depends_on:
       postgres:

@@ -70,6 +70,10 @@ def test_the_example_env_file_names_only_settings_that_exist() -> None:
     assert names <= set(Settings.model_fields)
 
 
+def test_compose_passes_the_seed_in_the_env_file_to_the_simulator() -> None:
+    assert SERVICES["simulator"]["environment"]["SEED"] == "${SEED:-42}"
+
+
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: str(page.relative_to(ROOT)))
 def test_a_page_names_the_ports_the_services_use(page: Path) -> None:
     body = page.read_text()
