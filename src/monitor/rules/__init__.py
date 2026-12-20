@@ -10,6 +10,7 @@ ADR-0003):
 - governance: the key naming and key owner rules (#39, #41, ADR-0007).
 - inventory: the new entity, dormant key and unused key rules (#41, ADR-0007).
 - anomaly: the per-key usage anomaly rule (#40, ADR-0006).
+- budget: the budget projection rule (#44, ADR-0013).
 
 The slo.burn rule function is not on the engine yet; #45 moves it.
 """

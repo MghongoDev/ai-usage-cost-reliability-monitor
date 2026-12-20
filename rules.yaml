@@ -4,7 +4,7 @@
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/how-to/runbooks/.
 #
-# Tickets #44 (budget projection) and #45 (SLO burn) add their rules here.
+# Ticket #45 (SLO burn) adds its rule here.
 
 rules:
   - id: governance.key_naming
@@ -83,6 +83,22 @@ rules:
     cooldown: 1h
     reminder_interval: 7d
     runbook: unused-key.md
+
+  # Projects month-end spend from the bills so far (#44, ADR-0013). Budgets
+  # are in budgets.yaml. threshold is a share of the budget, and min_days is
+  # how many days of bills the projection needs before it can fire.
+  - id: budget.projection
+    type: budget_projection
+    severity: warning
+    summary: A scope is on course to spend more than its monthly budget
+    params:
+      threshold: 1.0
+      min_days: 2
+    for_evaluations: 2
+    resolve_after: 4
+    cooldown: 4h
+    reminder_interval: 24h
+    runbook: budget-projection.md
 
   # Self-check (#42, ADR-0009). Each source is matched by its exact name, so
   # a fresh cost run cannot hide a stalled usage collector. max_age allows

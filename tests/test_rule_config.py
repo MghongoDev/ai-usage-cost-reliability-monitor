@@ -94,6 +94,7 @@ def test_the_repository_rules_file_loads() -> None:
         "inventory.new_entity",
         "inventory.dormant_key",
         "governance.unused_key",
+        "budget.projection",
         "monitor.collector_stale",
         "monitor.probe_spend_cap",
     ]
