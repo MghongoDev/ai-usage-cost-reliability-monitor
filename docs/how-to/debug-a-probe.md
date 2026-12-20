@@ -70,7 +70,7 @@ equivalent), it sent nothing. Set a key that can only call the message API.
 
 ## What to do
 
-1. Confirm the simulator is up: `curl http://127.0.0.1:8001/health`.
+1. Confirm the simulator is up: `docker compose ps simulator`.
 2. Read the probe rows and look at `outcome`, `status_code`, and
    `attempt_count`.
 3. If the base URL points at the wrong service, fix `.env` and restart the

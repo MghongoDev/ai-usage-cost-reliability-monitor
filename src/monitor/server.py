@@ -220,7 +220,9 @@ class MonitorAPI:
         """Each provider's health over the last hour, day and 30 days (#45, ADR-0014)."""
         stmt = text(
             """
-            SELECT w.lookback AS "window", h.*
+            SELECT w.lookback AS "window", h.provider, h.up, h.down,
+                   h.availability_pct::float8, h.unknown_pct::float8, h.burn_rate::float8,
+                   h.p50_ms, h.p95_ms, h.p99_ms, h.outcomes
             FROM unnest(ARRAY['1h', '24h', '30d']) WITH ORDINALITY AS w (lookback, position)
             CROSS JOIN provider_health(now(), w.lookback::interval) h
             ORDER BY w.position, h.provider

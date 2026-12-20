@@ -313,6 +313,7 @@ class TestDatasets:
         for row in body["rows"]:
             assert (row["availability_pct"] is None) == (row["up"] + row["down"] == 0)
             assert sum(row["outcomes"].values()) >= row["up"] + row["down"]
+            assert isinstance(row["unknown_pct"], float)
 
     def test_alerts_rows(self, api: MonitorAPI, seeded: None) -> None:
         response = _client(api).get("/alerts")
