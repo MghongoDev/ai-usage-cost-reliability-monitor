@@ -12,22 +12,26 @@ behaviors, so the system runs from a fresh clone.
 
 ## Quick start
 
-```bash
-make install     # uv sync
-make up          # Postgres, the simulator and Grafana via docker compose
-make migrate     # alembic upgrade head, load model prices, set Grafana's password
-```
-
-Then run the loop end to end:
+You need [uv](https://github.com/astral-sh/uv), Docker with Compose, and `make`.
 
 ```bash
-make demo        # up, migrate, collect, run the control plane
+make demo
 ```
 
-`make demo` serves the HTTP control plane on `http://127.0.0.1:8001`. See the
-[Quick start](docs/tutorials/quickstart.md) tutorial for a step-by-step
-walkthrough, and [First collection cycle](docs/tutorials/first-collection-cycle.md)
-for a working example.
+This starts the services, creates the database, runs one full cycle and prints
+where to look:
+
+| Service | Address | Started by |
+| --- | --- | --- |
+| Grafana | <http://localhost:3000/d/overview> | `make demo` |
+| Simulator | <http://localhost:8001/docs> | `make demo` |
+| Postgres | `localhost:55434` | `make demo` |
+| Control plane (HTTP API) | <http://127.0.0.1:8002/docs> | `make run` |
+
+`make down` stops it. The [Quick start](docs/tutorials/quickstart.md) tutorial
+explains each step, and
+[First collection cycle](docs/tutorials/first-collection-cycle.md) runs a cycle
+one command at a time.
 
 ## What it does
 
@@ -83,15 +87,16 @@ without error.
 
 ## Configuration
 
-Copy `.env.example` to `.env` and edit the values. The fields that matter most:
+The defaults suit a local run. To change one, copy `.env.example` to `.env` and
+edit it. The fields that matter most:
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | Postgres connection string | `postgresql://monitor:***@localhost:55432/monitor` |
+| `DATABASE_URL` | Postgres connection string | `postgresql://monitor:***@localhost:55434/monitor` |
 | `ANTHROPIC_ADMIN_KEY` / `OPENAI_ADMIN_KEY` | Admin keys; the simulator ignores them | empty |
 | `GRAFANA_DB_PASSWORD` | Password of Grafana's read-only database role; a database that is not local needs one | empty |
 | `SLACK_WEBHOOK_URL` | Where alerts are posted; empty means the console sink | empty |
-| `HEALTHCHECKS_PING_URL` | Dead-man's switch URL (unused). The scheduler's notify job pings healthchecks via the repository secret `HEALTHCHECKS_IO_URL`. | empty |
+| `HEALTHCHECKS_PING_URL` | Dead-man's switch URL (unused). The scheduled workflow's last step pings healthchecks via the repository secret `HEALTHCHECKS_IO_URL`. | empty |
 | `SEED` | Simulator seed for reproducible data | `42` |
 | `SCENARIOS_FILE` | The scenarios the simulator injects | `scenarios.yaml` |
 
@@ -100,13 +105,24 @@ environment file.
 
 ## Project status
 
-Tracers 01 through 32 and Phase 1 through 6 are complete. The tracker's only open
-item is issue #1 (Spec), the originating spec for the monitor's control-plane
-HTTP API. See the
-[tracer-bullet plan on GitHub](https://github.com/MghongoDev/ai-usage-cost-reliability-monitor/issues)
-and the [issue tracker docs](docs/agents/issue-tracker.md).
+Phases 1 to 6 are complete. Phase 7 closes the gaps found when the code was
+checked against the spec (#1), and its checklist is
+[issue #34](https://github.com/MghongoDev/ai-usage-cost-reliability-monitor/issues/34).
+Still to come:
+
+- a backtest of the rules against the simulator's scenarios (#46)
+- stricter CI gates (#48)
+- the Render deployment (#49). Until then each scheduled run starts with an
+  empty database.
+- the weekly report and other operations jobs on collected data (#50)
+
+Nothing has run against the real Anthropic or OpenAI APIs yet: not collection,
+cost reports, key inventory or probes. The tests, the demo and the scheduled
+workflow all use the simulator. Expect to find differences the first time you
+use real keys.
 
 ## Monitoring cost
 
-The deployed instance runs on Render free tiers and GitHub Actions, so the
-approximate monthly cost is $0.
+Render's free tiers and GitHub Actions will host the deployed monitor (#49), so
+it should cost about $0 a month. Probes against the real providers would add
+about $0.01 a month. `PROBE_DAILY_CAP_USD` stops them at $0.50 a day.

@@ -19,14 +19,8 @@ make cycle
 
 `make cycle` runs `collect`, `probe`, `rules` and `prune-raw` in that order.
 
-## Run them in one command
-
-```bash
-make demo
-```
-
-`make demo` starts the stack, applies the migrations, collects, and runs
-the control plane. Use it for a first run, not for repeated cycles.
+On a fresh clone, run `make demo` instead. It also starts the services and
+creates the database ([Quick start](../tutorials/quickstart.md)).
 
 ## What each step does
 
@@ -99,10 +93,10 @@ and prints how many it deleted. See ADR-0004.
 ## Read it back
 
 ```bash
-curl http://127.0.0.1:8001/usage?limit=5
-curl http://127.0.0.1:8001/cost?limit=5
-curl http://127.0.0.1:8001/probes
-curl http://127.0.0.1:8001/alerts?state=firing
+curl "http://127.0.0.1:8002/usage?limit=5"
+curl "http://127.0.0.1:8002/cost?limit=5"
+curl http://127.0.0.1:8002/probes
+curl "http://127.0.0.1:8002/alerts?state=firing"
 ```
 
 ## Next steps

@@ -13,8 +13,9 @@ lint:
 typecheck:
 	uv run mypy
 
+# Returns once every service answers. --build, so the simulator runs this code.
 up:
-	docker compose up -d
+	docker compose up -d --build --wait --wait-timeout 180
 
 down:
 	docker compose down
@@ -29,7 +30,7 @@ backfill:
 	uv run monitor backfill
 
 collect:
-	uv run monitor collect --provider $(or $(PROVIDER),all)
+	uv run monitor collect --provider $(or $(PROVIDER),all) --days $(or $(DAYS),2)
 
 probe:
 	uv run monitor probe
@@ -46,11 +47,19 @@ cycle: collect probe rules prune-raw
 run:
 	uv run monitor run
 
+# Everything from a fresh clone: start, migrate, run one cycle, print where to look.
+# Collects a week, the dashboards' default range (#47).
 demo:
 	$(MAKE) up
 	$(MAKE) migrate
-	$(MAKE) collect
-	$(MAKE) run
+	$(MAKE) cycle DAYS=6
+	@echo
+	@echo "The demo is ready."
+	@echo "  Grafana:        http://localhost:3000/d/overview"
+	@echo "  Simulator:      http://localhost:8001/docs"
+	@echo "  Postgres:       localhost:55434"
+	@echo "  Control plane:  http://127.0.0.1:8002/docs, once you run 'make run'"
+	@echo "Run 'make down' to stop."
 
 keepalive:
 	uv run scripts/keepalive.py
