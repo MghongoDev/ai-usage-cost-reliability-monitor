@@ -3,8 +3,6 @@
 # Counts (for_evaluations, resolve_after) are evaluations; the deployed
 # cycle evaluates every 15 minutes. cooldown and reminder_interval are
 # durations: 30m, 4h, 7d. Each rule's runbook lives in docs/how-to/runbooks/.
-#
-# Ticket #45 (SLO burn) adds its rule here.
 
 rules:
   - id: governance.key_naming
@@ -100,6 +98,25 @@ rules:
     cooldown: 4h
     reminder_interval: 24h
     runbook: budget-projection.md
+
+  # Burn rate is the share of probes the provider failed, divided by the 1%
+  # error budget (#45, ADR-0014). min_failures keeps one lost request from
+  # firing it, so one evaluation is enough.
+  - id: slo.burn
+    type: slo_burn
+    severity: critical
+    summary: A provider is failing probes faster than its SLO allows
+    params:
+      fast_window: 1h
+      fast_burn: 14.4
+      slow_window: 24h
+      slow_burn: 3
+      min_failures: 2
+    for_evaluations: 1
+    resolve_after: 2
+    cooldown: 1h
+    reminder_interval: 4h
+    runbook: slo-burn.md
 
   # Self-check (#42, ADR-0009). Each source is matched by its exact name, so
   # a fresh cost run cannot hide a stalled usage collector. max_age allows

@@ -11,6 +11,7 @@ ADR-0003):
 - inventory: the new entity, dormant key and unused key rules (#41, ADR-0007).
 - anomaly: the per-key usage anomaly rule (#40, ADR-0006).
 - budget: the budget projection rule (#44, ADR-0013).
+- slo: the SLO burn rule (#45, ADR-0014).
 """
 
 from monitor.rules.anomaly import robust_z_rule

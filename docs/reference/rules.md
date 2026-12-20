@@ -15,6 +15,7 @@ describes the alert lifecycle every rule shares, and the
 | inventory.dormant_key | dormant_key | warning | A key used within `window` had no usage for `dormant_after` before that (ADR-0007). | [dormant-key.md](../how-to/runbooks/dormant-key.md) |
 | governance.unused_key | unused_key | warning | An active key first seen more than `unused_after` ago has had no usage for that long (ADR-0007). | [unused-key.md](../how-to/runbooks/unused-key.md) |
 | budget.projection | budget_projection | warning | A scope's bills for the month, so far or projected to the month's end, come to more than `threshold` times its budget (ADR-0013). | [budget-projection.md](../how-to/runbooks/budget-projection.md) |
+| slo.burn | slo_burn | critical | A provider's burn rate is above the limit of the fast or the slow window, with at least `min_failures` failed probes in it (ADR-0014). | [slo-burn.md](../how-to/runbooks/slo-burn.md) |
 | monitor.collector_stale | absence | critical | A listed collector source has no successful run within `max_age`, or none at all. Backfill runs never count (ADR-0009). | [collector-stale.md](../how-to/runbooks/collector-stale.md) |
 | monitor.probe_spend_cap | probe_cap | warning | The daily probe spend cap stopped a provider's probes since midnight UTC (ADR-0009). | [probe-spend-cap.md](../how-to/runbooks/probe-spend-cap.md) |
 
@@ -65,6 +66,18 @@ This rule takes no params.
 | min_days | 2 | How many days of this month's bills a projection needs. Spend already past the budget does not wait. Days before the provider's first collected bill do not count. |
 
 Budgets are in `budgets.yaml`. A scope with no budget is not checked.
+
+### slo_burn
+
+| Param | Default | Meaning |
+| --- | --- | --- |
+| fast_window | 1h | The window that catches an outage. |
+| fast_burn | 14.4 | The burn rate the fast window must pass. |
+| slow_window | 24h | The window that catches repeated failures. |
+| slow_burn | 3 | The burn rate the slow window must pass. |
+| min_failures | 2 | How many failed probes a window must hold. |
+
+The 99% target is set in the `provider_health` database function.
 
 ### absence
 
