@@ -13,9 +13,11 @@ from urllib.parse import urlsplit
 import pytest
 import yaml
 from dotenv import dotenv_values
+from fastapi.testclient import TestClient
 
 import monitor.cli as cli
 from monitor.config import Settings
+from monitor.simulator.app import create_app
 
 ROOT = Path(__file__).parent.parent
 SERVICES = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
@@ -83,3 +85,15 @@ def test_the_http_reference_names_the_control_plane_port() -> None:
     body = (ROOT / "docs/reference/api-http.md").read_text()
 
     assert set(re.findall(r"127\.0\.0\.1:(\d+)", body)) == {str(CONTROL_PLANE)}
+
+
+@pytest.mark.parametrize("service", sorted(SERVICES))
+def test_every_service_reports_when_it_is_ready(service: str) -> None:
+    """`make up` waits for this, so a collect straight after it finds the simulator."""
+    assert SERVICES[service]["healthcheck"]["test"]
+
+
+def test_the_simulator_says_it_is_up() -> None:
+    answer = TestClient(create_app(scenarios=[])).get("/health")
+
+    assert (answer.status_code, answer.json()) == (200, {"status": "ok", "service": "simulator"})

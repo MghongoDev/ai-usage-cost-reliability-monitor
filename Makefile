@@ -13,8 +13,9 @@ lint:
 typecheck:
 	uv run mypy
 
+# Returns once every service answers. --build, so the simulator runs this code.
 up:
-	docker compose up -d
+	docker compose up -d --build --wait --wait-timeout 180
 
 down:
 	docker compose down

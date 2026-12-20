@@ -50,6 +50,12 @@ def create_app(
     app.include_router(openai_router, prefix="/openai")
     app.include_router(anthropic_messages_router, prefix="/anthropic")
     app.include_router(openai_messages_router, prefix="/openai")
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        """Say the simulator answers requests. Compose waits for this (#47)."""
+        return {"status": "ok", "service": "simulator"}
+
     return app
 
 

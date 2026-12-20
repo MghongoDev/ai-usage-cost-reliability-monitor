@@ -30,6 +30,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # `make up` waits for this, so a collect straight after it is answered (#47).
+    healthcheck:
+      test:
+        - CMD
+        - .venv/bin/python
+        - -c
+        - import urllib.request as r; r.urlopen("http://localhost:8001/health", timeout=2)
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   # Dashboards at http://localhost:3000, for viewing only (#43, ADR-0012).
   grafana:
@@ -53,6 +63,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/api/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
 volumes:
   pgdata:
