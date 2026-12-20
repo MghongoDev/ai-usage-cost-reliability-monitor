@@ -11,7 +11,7 @@ The alert lifecycle itself lives in `monitor.rules.lifecycle` and
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Connection
@@ -30,7 +30,8 @@ def evaluate_budget_projection_rule(
     month: str,
     budget_usd: float,
     threshold_pct: float = 0.8,
-    now: datetime | None = None,
+    *,
+    now: datetime,
 ) -> list[dict[str, Any]]:
     """Evaluate the budget-projection rule for a scope.
 
@@ -44,16 +45,13 @@ def evaluate_budget_projection_rule(
         month: ISO month string (YYYY-MM).
         budget_usd: Budget amount for the month.
         threshold_pct: Fraction of budget at which to alert (0.0 to 1.0).
-        now: Current time (defaults to now()).
+        now: The cycle's time (#62, ADR-0011).
 
     Returns:
         List of alert row dicts.
     """
-    if now is None:
-        now = datetime.now(UTC)
-
     # Get budget projection
-    rows = budget_projection_query(conn, month=month)
+    rows = budget_projection_query(conn, month=month, now=now)
 
     # Find the row for this scope
     scope_rows = [r for r in rows if r.scope_id == scope_id]

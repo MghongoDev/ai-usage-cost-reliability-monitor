@@ -324,8 +324,11 @@ def reconciliation_query(conn: Connection) -> Any:
     return conn.execute(stmt).fetchall()
 
 
-def budget_projection_query(conn: Connection, month: str) -> Any:
-    """Month-to-date, projected month-end, and percent of budget per scope."""
+def budget_projection_query(conn: Connection, month: str, *, now: datetime) -> Any:
+    """Month-to-date, projected month-end, and percent of budget per scope.
+
+    The projection spreads the spend so far over the days up to the UTC date of *now*.
+    """
     stmt = text(
         """
         SELECT
@@ -333,14 +336,11 @@ def budget_projection_query(conn: Connection, month: str) -> Any:
             b.month,
             b.amount_usd AS budget_usd,
             COALESCE(SUM(c.amount_usd), 0) AS mtd_usd,
-            CASE
-                WHEN EXTRACT(DAY FROM CURRENT_DATE) = 0 THEN 0
-                ELSE COALESCE(SUM(c.amount_usd), 0) / EXTRACT(DAY FROM CURRENT_DATE)
-                     * EXTRACT(DAY FROM (
-                         DATE_TRUNC('month', b.month::date)
-                         + INTERVAL '1 month' - INTERVAL '1 day'
-                     ))
-            END AS projected_usd,
+            COALESCE(SUM(c.amount_usd), 0) / :day_of_month
+                * EXTRACT(DAY FROM (
+                    DATE_TRUNC('month', b.month::date)
+                    + INTERVAL '1 month' - INTERVAL '1 day'
+                )) AS projected_usd,
             CASE
                 WHEN b.amount_usd = 0 THEN NULL
                 ELSE COALESCE(SUM(c.amount_usd), 0) / b.amount_usd * 100
@@ -354,7 +354,8 @@ def budget_projection_query(conn: Connection, month: str) -> Any:
         ORDER BY b.scope_id
         """
     )
-    return conn.execute(stmt, {"month": month}).fetchall()
+    day_of_month = now.astimezone(UTC).day
+    return conn.execute(stmt, {"month": month, "day_of_month": day_of_month}).fetchall()
 
 
 def upsert_price_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
@@ -392,8 +393,8 @@ def upsert_budget_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
     return len(rows)
 
 
-def unused_keys_query(conn: Connection, days: int = 30) -> Any:
-    """Find keys with no usage for the last N days."""
+def unused_keys_query(conn: Connection, days: int = 30, *, now: datetime) -> Any:
+    """Find keys with no usage for the N days before *now*."""
     stmt = text(
         """
         SELECT k.api_key_id, k.provider, k.name, k.owner, k.status
@@ -402,12 +403,12 @@ def unused_keys_query(conn: Connection, days: int = 30) -> Any:
             SELECT 1 FROM usage_fact u
             WHERE u.api_key_id = k.api_key_id
               AND u.provider = k.provider
-              AND u.bucket_start >= now() - make_interval(days => :days)
+              AND u.bucket_start >= :now - make_interval(days => :days)
         )
         ORDER BY k.provider, k.api_key_id
         """
     )
-    return conn.execute(stmt, {"days": days}).fetchall()
+    return conn.execute(stmt, {"days": days, "now": now}).fetchall()
 
 
 def run_collection(

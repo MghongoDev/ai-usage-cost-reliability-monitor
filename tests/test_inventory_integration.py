@@ -120,5 +120,5 @@ class TestInventoryCollection:
         with db.begin() as conn:
             upsert_key_inventory_rows(conn, rows, now=NOW)
             # All keys are unused (no usage_fact rows yet)
-            unused = unused_keys_query(conn, days=30)
+            unused = unused_keys_query(conn, days=30, now=NOW)
             assert len(unused) == len(rows)
