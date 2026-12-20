@@ -28,7 +28,7 @@ minimum.
 ## cycle-check
 
 This runs one cycle against the simulator, then `monitor check-cycle`. To run
-the same thing:
+the same steps over a week of data:
 
 ```bash
 make demo
@@ -70,6 +70,9 @@ vulnerabilities:
 
 `statement` and `expired_at` are required, and a test checks them. After that
 date the scan fails again, so the finding gets another look.
+
+For a Dockerfile finding, change the Dockerfile as the linked page says, or
+accept the finding under `misconfigurations` in the same file.
 
 If Trivy found a secret, replace the key at its provider first. Removing it
 from the files does not remove it from the git history.

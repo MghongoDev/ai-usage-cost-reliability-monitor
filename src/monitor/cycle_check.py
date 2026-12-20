@@ -1,8 +1,9 @@
-"""Whether a cycle that just ran left data behind (#48).
+"""Whether recent cycles left data behind (#48, ADR-0015).
 
 Every row carries the time it was fetched or probed, so the check asks for
-rows from the last hour. Rows from earlier cycles cannot hide a cycle that
-wrote nothing.
+rows from the last hour. In CI the database starts empty, so the rows can only
+come from the cycle that just ran. In a lasting database, the check fails once
+an hour has passed without data.
 """
 
 from datetime import datetime, timedelta

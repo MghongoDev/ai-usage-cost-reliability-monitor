@@ -44,8 +44,8 @@ wiring points.
   Actions secrets, and never stored in the repo.
 - The collector wraps the admin key in a read-only transport that raises
   on any non-GET or non-HEAD method.
-- CI fails when Trivy finds a committed secret, or a high or critical
-  vulnerability ([ADR-0015](../adr/0015-checks-that-block-a-merge.md)).
+- CI fails when Trivy finds a high or critical secret, vulnerability or
+  Dockerfile fault ([ADR-0015](../adr/0015-checks-that-block-a-merge.md)).
 
 ## Open wiring points
 
