@@ -1,4 +1,4 @@
-.PHONY: install test lint typecheck up down migrate backfill collect probe rules prune-raw cycle run demo keepalive weekly-report
+.PHONY: install test lint typecheck up down migrate backfill collect probe rules prune-raw check-cycle cycle run demo keepalive weekly-report
 
 install:
 	uv sync
@@ -40,6 +40,9 @@ rules:
 
 prune-raw:
 	uv run monitor prune-raw
+
+check-cycle:
+	uv run monitor check-cycle
 
 # One full cycle: collect, probe, evaluate rules, then prune old raw payloads.
 cycle: collect probe rules prune-raw
