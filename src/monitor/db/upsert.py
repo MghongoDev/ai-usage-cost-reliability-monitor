@@ -6,8 +6,8 @@ rows, unknown response fields, success, error), and every page the run fetched
 is stored in raw_payload. prune_raw_payloads deletes pages older than the
 retention period (ADR-0004).
 
-Every write takes `now`, the time its command started, and stamps the rows with
-it, so a cycle can run at a past time (#62, ADR-0011).
+Every function that stamps rows with a time takes it as `now`, the cycle time,
+so a cycle can run at a past time (#62, ADR-0011).
 
 Issues: #35, #36, #54, #62. The source supplies its own provider and endpoint labels, so
 a run is never attributed to a different provider.
@@ -16,13 +16,19 @@ a run is never attributed to a different provider.
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import Connection, text
 
 from monitor.collectors.base import UsageSource
 
 logger = logging.getLogger(__name__)
+
+
+class UpsertRows(Protocol):
+    """A function that upserts rows fetched at *now* and returns how many it wrote."""
+
+    def __call__(self, conn: Connection, rows: list[dict[str, Any]], *, now: datetime) -> int: ...
 
 
 def upsert_usage_rows(conn: Connection, rows: list[dict[str, Any]], *, now: datetime) -> int:
@@ -460,7 +466,7 @@ def _record_fetch(
     endpoint: str,
     window: tuple[str | int, str | int],
     fetch: Callable[[], tuple[list[dict[str, Any]], int]],
-    upsert: Callable[..., int],
+    upsert: UpsertRows,
     now: datetime,
 ) -> int:
     """Run one fetch, upsert its rows, store its pages, and record it as `<provider>.<kind>`.

@@ -10,8 +10,8 @@ Commands:
 - backfill   Seed historical usage (planned: separate phase).
 
 Issue: #35. Writing commands own a transaction that commits on success and
-rolls back on failure, so a completed command leaves rows behind. Commands
-read the time from `_utcnow` and pass it to every write (#62, ADR-0011).
+rolls back on failure, so a completed command leaves rows behind. A cycle's
+commands read the time from `_utcnow` and stamp their rows with it (#62, ADR-0011).
 """
 
 from __future__ import annotations
