@@ -123,6 +123,17 @@ def test_anthropic_costs_cover_a_forty_day_window(sim: TestClient) -> None:
     assert {row["day"][:7] for row in rows} == {"2026-10", "2026-11"}
 
 
+def test_anthropic_requests_group_by_workspace(sim: TestClient) -> None:
+    """The API returns a null workspace_id unless it is asked to group by it (#44)."""
+    seen: list[httpx.Request] = []
+    window = (iso(START), iso(START + timedelta(days=1)))
+    anthropic(sim, seen).fetch_usage(window, "1h")
+    anthropic(sim, seen).fetch_costs(window)
+
+    groups = [request.url.params.get_list("group_by") for request in seen]
+    assert groups == [["workspace_id", "api_key_id", "model"], ["workspace_id", "description"]]
+
+
 def test_openai_costs_cover_a_ten_day_window(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
     rows, _ = openai(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=10))))
