@@ -1,11 +1,11 @@
-"""Probe outcome classification and availability math.
+"""Probe outcome classification.
 
-The core acceptance criteria: every outcome is classified (ok, rate_limited,
-server_error, overloaded, timeout, auth_error, bad_request, network), and
-availability math treats no-data intervals as unknown, not 100%.
+Every outcome is classified: ok, rate_limited, server_error, overloaded,
+timeout, auth_error, bad_request or network. test_provider_health.py covers
+what each one does to availability.
 """
 
-from monitor.probes.classify import classify_outcome, compute_availability
+from monitor.probes.classify import classify_outcome
 
 
 class TestClassifyOutcome:
@@ -39,25 +39,3 @@ class TestClassifyOutcome:
     def test_error_takes_precedence_over_status(self) -> None:
         # A timeout error with a status code should still classify as timeout
         assert classify_outcome(status_code=200, error="timeout") == "timeout"
-
-
-class TestComputeAvailability:
-    def test_all_ok_is_100_percent(self) -> None:
-        outcomes = ["ok", "ok", "ok"]
-        assert compute_availability(outcomes) == 100.0
-
-    def test_half_ok_is_50_percent(self) -> None:
-        outcomes = ["ok", "server_error", "ok", "server_error"]
-        assert compute_availability(outcomes) == 50.0
-
-    def test_no_data_is_unknown_not_100(self) -> None:
-        # The critical case: no probes in the interval must NOT look like 100% available
-        assert compute_availability([]) is None
-
-    def test_429_counts_as_not_ok(self) -> None:
-        outcomes = ["ok", "rate_limited"]
-        assert compute_availability(outcomes) == 50.0
-
-    def test_timeout_counts_as_not_ok(self) -> None:
-        outcomes = ["ok", "timeout"]
-        assert compute_availability(outcomes) == 50.0

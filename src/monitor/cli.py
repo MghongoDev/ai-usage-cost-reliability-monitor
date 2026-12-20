@@ -157,7 +157,9 @@ def probe() -> None:
             # Read per provider: the cap must count the probe sent just before.
             now = _utcnow()
             if not probe_schedule.is_due(conn, provider, now, s.probe_interval_minutes):
-                typer.echo(f"[probe] {provider}: not due (interval {s.probe_interval_minutes} min)")
+                typer.echo(
+                    f"[probe] {provider}: not due (one every {s.probe_interval_minutes} min)"
+                )
                 continue
             skip = probe_budget.check(conn, provider, model, now, s.probe_daily_cap_usd)
             if skip is not None:

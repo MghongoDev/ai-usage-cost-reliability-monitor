@@ -62,8 +62,8 @@ Sends one canary request per provider with its probe key and stores the
 outcome, latency, status code and tokens in `probe_result`. A probe failure is
 stored, not raised.
 
-A provider probed less than `PROBE_INTERVAL_MINUTES` ago is not due; `probe`
-prints `not due` and sends nothing. When today's probe spend has reached
+A provider probed less than 10 minutes ago is not due (`PROBE_INTERVAL_MINUTES`
+less 5 minutes); `probe` prints `not due` and sends nothing. When today's probe spend has reached
 `PROBE_DAILY_CAP_USD`, or the probe model has no price, `probe` prints
 `skipped` and writes a `probe_skip` row instead. See ADR-0005.
 

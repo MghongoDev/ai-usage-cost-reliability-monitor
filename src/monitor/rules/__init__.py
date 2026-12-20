@@ -11,19 +11,16 @@ ADR-0003):
 - inventory: the new entity, dormant key and unused key rules (#41, ADR-0007).
 - anomaly: the per-key usage anomaly rule (#40, ADR-0006).
 - budget: the budget projection rule (#44, ADR-0013).
-
-The slo.burn rule function is not on the engine yet; #45 moves it.
+- slo: the SLO burn rule (#45, ADR-0014).
 """
 
 from monitor.rules.anomaly import robust_z_rule
 from monitor.rules.governance import governance_naming
 from monitor.rules.lifecycle import STATE_FIRING, STATE_PENDING, STATE_RESOLVED
-from monitor.rules.remaining import slo_burn_rule
 
 __all__ = [
     "robust_z_rule",
     "governance_naming",
-    "slo_burn_rule",
     "STATE_PENDING",
     "STATE_FIRING",
     "STATE_RESOLVED",

@@ -4,8 +4,8 @@ Every test runs with the probe jitter sleep turned off, so a test that runs
 `probe` does not wait up to PROBE_JITTER_SECONDS. A test that checks the
 jitter patches `cli._sleep` itself (#37, ADR-0005).
 
-`conn` is a connection with empty cost, usage, price, budget and run tables,
-whose writes are rolled back. `collect_at` runs the `collect` command against the
+`conn` is a connection with empty cost, usage, price, budget, run and probe
+tables, whose writes are rolled back. `collect_at` runs the `collect` command against the
 simulator at a fixed time (#44).
 """
 
@@ -74,7 +74,7 @@ def conn() -> Iterator[Connection]:
     engine = create_engine(settings.database_url)
     with engine.connect() as connection:
         connection.execute(
-            text("TRUNCATE usage_fact, cost_fact, price_table, budget, collector_run")
+            text("TRUNCATE usage_fact, cost_fact, price_table, budget, collector_run, probe_result")
         )
         yield connection
         connection.rollback()

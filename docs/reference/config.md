@@ -19,7 +19,7 @@ The monitor reads its settings from the environment, in
 | ANTHROPIC_PROBE_MODEL | `claude-haiku-5-5` | The model Anthropic probes call. |
 | OPENAI_PROBE_MODEL | `gpt-4o-mini` | The model OpenAI probes call. |
 | PROBE_DAILY_CAP_USD | 0.50 | The probe spend cap. Once today's probe spend reaches it, probes stop until UTC midnight. |
-| PROBE_INTERVAL_MINUTES | 60 | The shortest gap between two probes of one provider. |
+| PROBE_INTERVAL_MINUTES | 15 | How often each provider is probed. A probe may go out up to 5 minutes early, so a late probe does not make the next cycle skip (ADR-0005). At 5 or less, every run of `probe` sends one. |
 | PROBE_JITTER_SECONDS | 30 | The longest random wait before each probe. |
 | SLACK_WEBHOOK_URL | (empty) | Slack incoming webhook for alert notices. Empty means notices go to the console. |
 | RULES_FILE | `rules.yaml` | The rules the `rules` command evaluates. |

@@ -25,6 +25,11 @@ Each row carries:
 | input_tokens / output_tokens | tokens returned by the model |
 | attempt_count | how many attempts were made |
 
+The Reliability dashboard shows availability, latency and the error mix over
+time. `server_error`, `overloaded`, `timeout` and `network` count as the
+provider being down. The other failures are on our side and do not lower its
+availability (ADR-0014).
+
 ## Common outcomes
 
 **ok, low latency.** The provider answered promptly. Nothing to do.
@@ -53,8 +58,8 @@ equivalent), it sent nothing. Set a key that can only call the message API.
 
 `probe` prints why it sent nothing:
 
-- `not due`: the provider was probed less than `PROBE_INTERVAL_MINUTES`
-  ago. Wait for a later cycle.
+- `not due`: the provider was probed less than 10 minutes ago, which is
+  `PROBE_INTERVAL_MINUTES` less 5 minutes. Wait for the next cycle.
 - `skipped (spend_cap ...)`: today's probe spend reached
   `PROBE_DAILY_CAP_USD`. Probes start again after UTC midnight. Read
   `probe_skip` for the spend and the cap, and check `probe_result` for
@@ -65,7 +70,7 @@ equivalent), it sent nothing. Set a key that can only call the message API.
 
 ## What to do
 
-1. Confirm the simulator is up: `curl http://127.0.0.1:8001/health`.
+1. Confirm the simulator is up: `docker compose ps simulator`.
 2. Read the probe rows and look at `outcome`, `status_code`, and
    `attempt_count`.
 3. If the base URL points at the wrong service, fix `.env` and restart the

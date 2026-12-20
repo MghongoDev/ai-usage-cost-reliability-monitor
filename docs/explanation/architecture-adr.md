@@ -55,9 +55,9 @@ the run, and the next cycle re-pulls the window.
 Probes use a probe key and one of each provider's own models, never an admin
 key. `seed-prices` loads the prices, and `probe` stops for the day once the
 estimated probe spend reaches $0.50. Skips go in `probe_skip`, so they do not
-count as outages. Each provider is probed at most once an hour, after up to
-30 seconds of random wait. The cost is one availability point an hour per
-provider, so one failed probe moves the 1-hour window a long way.
+count as outages. Each provider is probed every 15 minutes, after up to
+30 seconds of random wait. The cost is that a 1-hour window holds only four
+results, so one failed probe moves it by 25 points.
 
 ## ADR 0006: The per-key usage anomaly score
 
@@ -132,6 +132,16 @@ its own rates, so a wrong price shows up as an error. Budgets come from
 known gap is Anthropic's one-hour cache writes, which put its estimate about 1%
 under the bill.
 
+## ADR 0014: Provider health comes from probes, and the burn alert has two windows
+
+- Source: `docs/adr/0014-provider-health-comes-from-probes.md`
+
+One database function turns probes into availability, latency percentiles and
+burn rate, for any window and any time. Only the provider's own failures count
+as down. An hour without a usable probe result is unknown. The alert fires when
+the last hour or the last day burns the 1% error budget too fast. The cost is
+that it can stay open for up to a day after a long outage ends.
+
 ## Index
 
 | ADR | Decision |
@@ -149,6 +159,7 @@ under the bill.
 | 0011 | The cycle runs on one clock |
 | 0012 | Grafana reads Postgres as a read-only role |
 | 0013 | Cost is priced by day and reconciled in database views |
+| 0014 | Provider health comes from probes, and the burn alert has two windows |
 
 ## Related
 

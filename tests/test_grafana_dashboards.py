@@ -1,4 +1,4 @@
-"""The dashboards' panels show the collected data (#43, #44, ADR-0012, ADR-0013).
+"""The dashboards' panels show the stored data (#43, #44, #45, ADR-0012 to ADR-0014).
 
 Each test runs a panel's own SQL as Grafana's read-only role, after the real
 `collect` command has run against the simulator. Grafana expands its macros
@@ -41,7 +41,14 @@ COST_PANELS = (
     "Reconciliation error by provider",
     "Reconciliation by scope and day",
 )
-DASHBOARDS = ("overview", "cost")
+RELIABILITY_PANELS = (
+    "Availability",
+    "Latency",
+    "Fast burn rate (1 hour)",
+    "Slow burn rate (24 hours)",
+    "Error mix",
+)
+DASHBOARDS = ("overview", "cost", "reliability")
 
 
 def dashboard(name: str) -> dict[str, Any]:
@@ -65,6 +72,8 @@ def expand(sql: str) -> str:
         r'floor(extract(epoch from \1)/3600)*3600 AS "time"',
         sql,
     )
+    sql = sql.replace("$__timeFrom()", f"'{start}'").replace("$__timeTo()", f"'{end}'")
+    sql = sql.replace("$__interval", "1h")
     assert "$" not in sql, f"a macro this test does not expand: {sql}"
     return sql
 
@@ -98,7 +107,7 @@ def rows(db, title: str) -> list[dict[str, Any]]:
 def test_the_dashboards_have_exactly_the_panels_tested_here() -> None:
     assert sorted(path.stem for path in (GRAFANA / "dashboards").iterdir()) == sorted(DASHBOARDS)
     assert sorted(p["title"] for p in all_panels()) == sorted(
-        (*OVERVIEW_PANELS, *COST_PANELS, UNPRICED)
+        (*OVERVIEW_PANELS, *COST_PANELS, *RELIABILITY_PANELS, UNPRICED)
     )
 
 
@@ -344,12 +353,106 @@ def test_an_alert_link_opens_the_overview_dashboard() -> None:
     assert default_url.rsplit("/d/", 1)[1] == dashboard("overview")["uid"]
 
 
-@pytest.mark.parametrize(("name", "other"), [("overview", "cost"), ("cost", "overview")])
-def test_each_dashboard_links_to_the_other_and_keeps_the_time_range(name: str, other: str) -> None:
-    (link,) = dashboard(name)["links"]
+@pytest.mark.parametrize("name", DASHBOARDS)
+def test_each_dashboard_links_to_the_others_and_keeps_the_time_range(name: str) -> None:
+    links = dashboard(name)["links"]
 
-    assert link["url"] == f"/d/{dashboard(other)['uid']}"
-    assert link["keepTime"] is True
+    others = [dashboard(other)["uid"] for other in DASHBOARDS if other != name]
+    assert [link["url"] for link in links] == [f"/d/{uid}" for uid in others]
+    assert all(link["keepTime"] for link in links)
+
+
+@pytest.fixture()
+def probed(db) -> None:
+    """Anthropic failed two of its last four probes. OpenAI was last probed two days ago."""
+    probes = [("anthropic", 5 + 15 * n, "server_error" if n < 2 else "ok") for n in range(4)]
+    probes += [("openai", 48 * 60 + 5, "ok"), ("openai", 48 * 60 + 20, "rate_limited")]
+    with db.begin() as conn:
+        conn.execute(text("TRUNCATE probe_result"))
+        for provider, minutes_ago, outcome in probes:
+            conn.execute(
+                text(
+                    "INSERT INTO probe_result"
+                    " (provider, probed_at, outcome, latency_ms, attempt_count)"
+                    " VALUES (:provider, :at, :outcome, 200, 1)"
+                ),
+                {
+                    "provider": provider,
+                    "at": NOW - timedelta(minutes=minutes_ago),
+                    "outcome": outcome,
+                },
+            )
+
+
+def test_the_availability_panel_shows_unknown_apart_from_available(db, probed) -> None:
+    shown = {
+        (row["provider"], row["window"]): (row["available"], row["unknown"])
+        for row in rows(db, "Availability")
+    }
+
+    assert len(shown) == 6
+    assert shown["anthropic", "1h"] == (50, 0)
+    assert shown["openai", "24h"] == (None, 100)
+    available, unknown = shown["openai", "30d"]
+    assert available == 100
+    assert unknown > 99
+
+
+def test_the_latency_panel_shows_three_percentiles_per_window(db, probed) -> None:
+    shown = {(row["provider"], row["window"]): row for row in rows(db, "Latency")}
+
+    assert len(shown) == 6
+    measured = shown["anthropic", "1h"]
+    assert (measured["p50"], measured["p95"], measured["p99"]) == (200, 200, 200)
+    assert shown["openai", "1h"]["p50"] is None
+
+
+@pytest.mark.parametrize(
+    ("title", "speed"),
+    [("Fast burn rate (1 hour)", "fast"), ("Slow burn rate (24 hours)", "slow")],
+)
+def test_a_burn_panel_ends_at_the_current_rate_and_marks_the_alert_limit(
+    db, probed, title: str, speed: str
+) -> None:
+    found = rows(db, title)
+
+    assert [row["time"] for row in found] == sorted(row["time"] for row in found)
+    latest = {row["metric"]: row["burn_rate"] for row in found if row["time"] == NOW}
+    assert latest == {"anthropic": 50, "openai": None}
+
+    (rule,) = [
+        rule
+        for rule in yaml.safe_load((GRAFANA.parent / "rules.yaml").read_text())["rules"]
+        if rule["id"] == "slo.burn"
+    ]
+    steps = panel(title)["fieldConfig"]["defaults"]["thresholds"]["steps"]
+    assert steps[-1]["value"] == rule["params"][f"{speed}_burn"]
+
+
+def test_a_burn_panel_shows_an_outage_shorter_than_its_step(db, probed) -> None:
+    """Points are an hour apart here, and the hour of failures ends between two of them."""
+    with db.begin() as conn:
+        for number in range(20):
+            conn.execute(
+                text(
+                    "INSERT INTO probe_result (provider, probed_at, outcome, attempt_count)"
+                    " VALUES ('openai', :at, :outcome, 1)"
+                ),
+                {
+                    "at": NOW - timedelta(hours=70, minutes=5 + 15 * number),
+                    "outcome": "timeout" if 10 <= number < 14 else "ok",
+                },
+            )
+
+    burning = rows(db, "Fast burn rate (1 hour)")
+    assert max(row["burn_rate"] or 0 for row in burning if row["metric"] == "openai") == 100
+
+
+def test_the_error_mix_panel_counts_each_kind_of_failure_in_the_range(db, probed) -> None:
+    assert [(row["failure"], row["probes"]) for row in rows(db, "Error mix")] == [
+        ("anthropic / server_error", 2),
+        ("openai / rate_limited", 1),
+    ]
 
 
 def test_every_panel_reads_the_database_as_the_read_only_role() -> None:

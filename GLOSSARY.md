@@ -191,9 +191,26 @@ alerts when the pings stop. Do not call it a watchdog.
 Comparing a scope's estimated cost for a day against its billed cost, reported
 as a percentage of the bill. Do not call it an audit or a cross-check.
 
+**Availability**
+The share of probes a provider answered, out of those it answered or failed. A
+probe that failed for a reason on our side, such as a rate limit or a rejected
+key, does not count (ADR-0014).
+
+**Unknown**
+An hour with no probe result that shows whether the provider was up. Unknown
+time is never counted as available.
+
 **SLO**
-The availability target for one provider, measured over a fast window and a
-slow window. Do not call it an uptime goal.
+The availability target for one provider: 99%, measured over a fast window of
+1 hour and a slow window of 24 hours. Do not call it an uptime goal.
+
+**Error budget**
+The share of probes a provider may fail and still meet its SLO: 1%.
+
+**Burn rate**
+A provider's error rate divided by its error budget. At 1 it fails exactly what
+the budget allows; at 14.4 it spends 2% of a 30-day budget in an hour
+(ADR-0014).
 
 **Runbook**
 The document an alert links to, telling an operator what to check and what to

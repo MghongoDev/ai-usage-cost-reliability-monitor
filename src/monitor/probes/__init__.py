@@ -1,26 +1,9 @@
-"""Probe runner and availability measurement."""
+"""Probe runner and outcome classification.
 
-from monitor.probes.classify import classify_outcome, compute_availability
-from monitor.probes.slo import (
-    AVAILABILITY_SLO,
-    FAST_WINDOW,
-    SLOW_WINDOW,
-    compute_error_budget_burn,
-    compute_fast_window,
-    compute_slow_window,
-    get_sloe_metrics,
-    record_sloe_metrics,
-)
+The provider_health database function turns stored probes into availability,
+latency and burn rate (#45, ADR-0014).
+"""
 
-__all__ = [
-    "classify_outcome",
-    "compute_availability",
-    "AVAILABILITY_SLO",
-    "FAST_WINDOW",
-    "SLOW_WINDOW",
-    "record_sloe_metrics",
-    "get_sloe_metrics",
-    "compute_fast_window",
-    "compute_slow_window",
-    "compute_error_budget_burn",
-]
+from monitor.probes.classify import classify_outcome
+
+__all__ = ["classify_outcome"]

@@ -21,7 +21,7 @@ Binds to `127.0.0.1:8001` by default. Set `--host` and `--port` to change.
 | `/cost` | GET | Daily cost, USD, newest first |
 | `/inventory` | GET | Key and scope inventory snapshots |
 | `/probes` | GET | Canary probe results |
-| `/slo` | GET | SLO metrics and error-budget burn |
+| `/slo` | GET | Each provider's availability, latency and burn rate now |
 | `/alerts` | GET | Alert events, filtered by state |
 
 Every dataset endpoint returns the same JSON envelope:
@@ -116,12 +116,15 @@ Rows: `provider`, `probed_at`, `outcome`, `latency_ms`, `status_code`,
 
 ### GET /slo
 
-SLO metrics (see `src/monitor/probes/slo.py`). Query parameter:
+Each provider's health over the last `1h`, `24h` and `30d`, from its probes
+([ADR-0014](../adr/0014-provider-health-comes-from-probes.md)). It takes no
+parameters and returns six rows.
 
-- `limit` (default 100).
+Rows: `window`, `provider`, `up`, `down`, `availability_pct`, `unknown_pct`,
+`burn_rate`, `p50_ms`, `p95_ms`, `p99_ms`, `outcomes`.
 
-Rows: `provider`, `slo_name`, `window`, `start`, `end`,
-`availability_pct`, `error_budget_burn_pct`.
+`availability_pct` and `burn_rate` are null when no probe in the window shows
+whether the provider was up.
 
 ### GET /alerts
 
@@ -137,7 +140,7 @@ Rows: `id`, `fingerprint`, `rule_id`, `subject`, `severity`, `state`,
 
 ## Notes
 
-- Dataset endpoints return newest rows first.
+- Dataset endpoints return newest rows first, except `/slo`.
 - Metric families count rows persisted, not rows in a single request.
 - `/alerts` uses the literal `state` values from `alert_event`: `pending`,
   `firing` and `resolved`. ADR-0003 describes the lifecycle.

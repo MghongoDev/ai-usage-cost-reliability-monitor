@@ -20,6 +20,7 @@ edit a dashboard in the browser.
 - `provisioning/dashboards/files.yml`: tells Grafana to load `dashboards/`.
 - `dashboards/overview.json`: the overview dashboard.
 - `dashboards/cost.json`: the Cost dashboard.
+- `dashboards/reliability.json`: the Reliability dashboard.
 
 ## The overview dashboard
 
@@ -32,7 +33,8 @@ edit a dashboard in the browser.
 | Tokens by key | Tokens per API key, with the key's latest name |
 | Models without a price | Models in use that cost estimates leave out; empty when every model has a price |
 
-The button at the top opens the Cost dashboard for the same time range.
+The buttons at the top of each dashboard open the others for the same time
+range.
 
 Alert notices link to the overview through `DASHBOARD_URL`, so keep its `uid`
 as `overview`.
@@ -51,6 +53,22 @@ Open <http://localhost:3000/d/cost>.
 [Monitoring cost](../docs/explanation/monitoring-cost.md) explains how to read
 a reconciliation error.
 
+## The Reliability dashboard
+
+Open <http://localhost:3000/d/reliability>. It needs probes: run `make probe`.
+
+| Panel | Shows |
+| --- | --- |
+| Availability | The share of probes answered over 1 hour, 24 hours and 30 days, and the share of hours that are unknown |
+| Latency | p50, p95 and p99 of the answered probes, over the same windows |
+| Fast burn rate (1 hour) | How fast the last hour spends the error budget, with the alert's limit |
+| Slow burn rate (24 hours) | The same for the last 24 hours |
+| Error mix | Failed probes by outcome |
+
+[ADR-0014](../docs/adr/0014-provider-health-comes-from-probes.md) says which
+outcomes count as down. The dashed lines repeat the limits in `rules.yaml`, and
+a test fails if the two differ.
+
 ## Change a panel
 
 Edit the JSON file and restart Grafana with `docker compose restart grafana`.
@@ -64,4 +82,4 @@ after a collect. Add a new panel's title there.
   Grafana uses the same value.
 - `permission denied for table`: the role cannot read that table. Only
   `raw_payload` is blocked on purpose.
-- `No data`: run `make collect`, or choose a longer time range.
+- `No data`: run `make collect` and `make probe`, or choose a longer time range.

@@ -45,8 +45,7 @@ until today.
   before, so they do not show how long a fetch took.
 - Cost estimates and reconciliation read no clock. They use the price on the
   day of the usage (ADR-0013).
-- `sloe_metric.captured_at` still uses the database's time. The
-  unfinished `slo_burn_rule` reads the system clock. No cycle runs either yet;
-  #45 changes both when it adds them.
+- Provider health is worked out for a time the caller gives, so the burn rule
+  can judge a past cycle too (ADR-0014).
 - The columns keep their `now()` defaults, so an insert that bypasses
   `monitor.db.upsert` still gets today's date.
