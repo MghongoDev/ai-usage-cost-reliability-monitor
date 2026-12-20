@@ -6,6 +6,7 @@ Commands:
 - rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
 - prune-raw  Delete raw payloads older than the retention period (#36, ADR-0004).
 - seed-prices Load the researched prices into price_table (#37, ADR-0005).
+- set-grafana-password Set the password Grafana's read-only role logs in with (#43, ADR-0012).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
 
@@ -22,7 +23,8 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from sqlalchemy import Engine, create_engine
+from psycopg import sql
+from sqlalchemy import Engine, create_engine, make_url
 from sqlalchemy.engine import Connection as SAConnection
 
 import monitor.config as config
@@ -52,6 +54,10 @@ app = typer.Typer(help="Monitor CLI: collect usage, run probes, evaluate rules."
 COLLECT_WINDOW_DAYS = 1
 
 PROVIDERS = ("anthropic", "openai")
+
+# Grafana's database password when none is set, for a database on this machine.
+LOCAL_GRAFANA_PASSWORD = "grafana"
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 _engine: Engine | None = None
 
@@ -251,6 +257,30 @@ def seed_prices() -> None:
     with _database_engine().begin() as conn:
         count = upsert_price_rows(conn, seed_price_table())
     typer.echo(f"[seed-prices] loaded {count} price rows")
+
+
+@app.command("set-grafana-password")
+def set_grafana_password() -> None:
+    """Set the password of Grafana's read-only role. Safe to run again.
+
+    A local database falls back to a well-known password, so a fresh clone
+    needs no setup. Any other database must be given one (ADR-0012).
+    """
+    password = config.settings.grafana_db_password
+    if not password:
+        if make_url(config.settings.database_url).host not in LOCAL_HOSTS:
+            typer.echo(
+                "[set-grafana-password] set GRAFANA_DB_PASSWORD: this database is not local",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        password = LOCAL_GRAFANA_PASSWORD
+    # ALTER ROLE takes no bind parameters, so psycopg quotes the password.
+    statement = sql.SQL("ALTER ROLE grafana_reader PASSWORD {}").format(sql.Literal(password))
+    with _database_engine().begin() as conn:
+        # The driver's own cursor, so a % in the password is not read as a parameter.
+        conn.connection.cursor().execute(statement)
+    typer.echo("[set-grafana-password] set the password for grafana_reader")
 
 
 def _usage_source(provider: str) -> UsageSource:
