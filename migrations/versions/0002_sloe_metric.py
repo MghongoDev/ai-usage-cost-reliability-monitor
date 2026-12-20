@@ -39,9 +39,7 @@ def upgrade() -> None:
         "sloe_metric",
         ["provider", "slo_name", "window"],
     )
-    op.create_index(
-        "ix_sloe_metric_start_end", "sloe_metric", ["provider", "start", "end"]
-    )
+    op.create_index("ix_sloe_metric_start_end", "sloe_metric", ["provider", "start", "end"])
 
 
 def downgrade() -> None:
