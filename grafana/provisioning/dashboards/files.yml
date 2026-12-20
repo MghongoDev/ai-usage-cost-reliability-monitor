@@ -1,0 +1,13 @@
+# Load every dashboard in grafana/dashboards (#43, ADR-0012).
+
+apiVersion: 1
+
+providers:
+  - name: AI usage monitor
+    folder: AI usage monitor
+    folderUid: ai-usage-monitor
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
