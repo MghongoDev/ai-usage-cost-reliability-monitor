@@ -45,8 +45,9 @@ be written a second time in the panels.
 7. **The budget alert projects billed spend.** The bill is what counts against
    a budget. The rule spreads it over the time the provider's collected bills
    cover. Midnight, a stalled collector or a first run in mid-month then do
-   not lower the projection. It needs two days of bills, so it is quiet on the
-   1st and 2nd of a month, even for a scope that has already passed its budget.
+   not lower the projection. A projection needs two days of bills, so none is
+   made on the 1st and 2nd of a month. A scope already billed more than its
+   budget does not wait for them.
 
 ## Consequences
 

@@ -86,11 +86,12 @@ rules:
 
   # Projects month-end spend from the bills so far (#44, ADR-0013). Budgets
   # are in budgets.yaml. threshold is a share of the budget, and min_days is
-  # how many days of bills the projection needs before it can fire.
+  # how many days of bills a projection needs. Spend already past the
+  # budget does not wait for them.
   - id: budget.projection
     type: budget_projection
     severity: warning
-    summary: A scope is on course to spend more than its monthly budget
+    summary: A scope has passed its monthly budget or is on course to
     params:
       threshold: 1.0
       min_days: 2

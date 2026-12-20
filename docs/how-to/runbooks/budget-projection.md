@@ -1,20 +1,21 @@
-# Runbook: A scope is on course to pass its budget
+# Runbook: A scope has passed its budget or is on course to
 
 Rule: `budget.projection` in `rules.yaml`. Severity: warning.
 
 ## What fired
 
-A scope (workspace or project) will spend more than its monthly budget if it
-keeps spending at this month's rate. The alert names the scope, the projected
-month-end spend, the budget, and what the provider has billed so far.
+A scope (workspace or project) has already been billed more than its monthly
+budget, or will be if it keeps spending at this month's rate. The alert says
+which, and names the scope, the amount and the budget.
 
-The rule needs two days of bills, so it stays quiet on the 1st and 2nd of
-each month, even if a scope has already passed its budget. Budgets are in `budgets.yaml`.
+A projection needs two days of bills, so on the 1st and 2nd of a month the
+rule reports only scopes already past their budget. Budgets are in
+`budgets.yaml`.
 
 ## Why it matters
 
 The month is not over, so there is still time to slow the spend or agree a
-larger budget before the money is gone.
+larger budget.
 
 ## What to check
 
@@ -35,9 +36,9 @@ larger budget before the money is gone.
 - If the growth is expected, agree a new amount with the scope's owner. Add
   an entry for the scope to `budgets.yaml` from this month in a pull request,
   then run `monitor load-budgets`.
-- If one costly day early in the month caused it, wait. Each normal day
-  lowers the projection, and the alert resolves once it is back under the
-  budget.
+- If the alert is a projection and one costly day early in the month caused
+  it, wait. Each normal day lowers the projection, and the alert resolves once
+  it is back under the budget.
 
 ## If it fires too often
 

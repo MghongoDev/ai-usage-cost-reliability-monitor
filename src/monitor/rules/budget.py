@@ -8,6 +8,9 @@ The spend is spread over the time the provider's collected bills cover. That
 runs from the start of the month, or the provider's first bill when later, to
 its last successful cost collection. So a new day with no bill yet, or a
 stalled collector, does not pass for a drop in spend.
+
+A projection needs min_days of bills. Spend already past the budget does not
+wait for them.
 """
 
 from __future__ import annotations
@@ -62,7 +65,7 @@ GROUP BY c.provider
 def budget_projection_rule(
     conn: Connection, params: dict[str, Any], now: datetime
 ) -> list[Finding]:
-    """One finding per scope whose projected month-end spend passes its budget."""
+    """One finding per scope whose spend, billed or projected, passes its budget."""
     threshold = float(params.get("threshold", DEFAULT_THRESHOLD))
     min_days = float(params.get("min_days", DEFAULT_MIN_DAYS))
     if threshold <= 0:
@@ -85,21 +88,28 @@ def budget_projection_rule(
     for row in rows:
         covered_from, covered_until = coverage[row.provider]
         covered = covered_until - covered_from
-        if covered < timedelta(days=min_days):
-            continue
         spent, budget = float(row.spent_usd), float(row.budget_usd)
-        projected = spent * ((month_end - month_start) / covered)
-        if projected <= threshold * budget:
+        limit = threshold * budget
+        if spent > limit:
+            reached = spent
+            what = f"has already been billed ${spent:,.2f} in {now:%B %Y}"
+            basis = ""
+        elif covered >= timedelta(days=min_days):
+            reached = spent * ((month_end - month_start) / covered)
+            what = f"is on course to spend ${reached:,.2f} in {now:%B %Y}"
+            basis = f", with ${spent:,.2f} billed since {covered_from:%d %B}"
+        else:
+            continue
+        if reached <= limit:
             continue
         findings.append(
             Finding(
                 subject=row.scope_id,
-                detail=f"{row.scope_id} is on course to spend ${projected:,.2f} in"
-                f" {now:%B %Y}, {projected / budget:.0%} of its ${budget:,.2f} budget,"
-                f" with ${spent:,.2f} billed since {covered_from:%d %B}",
+                detail=f"{row.scope_id} {what}, {reached / budget:.0%} of its"
+                f" ${budget:,.2f} budget{basis}",
                 provider=row.provider,
                 scope_id=row.scope_id,
-                amount=f"${projected:,.2f} of ${budget:,.2f}",
+                amount=f"${reached:,.2f} of ${budget:,.2f}",
             )
         )
     return findings

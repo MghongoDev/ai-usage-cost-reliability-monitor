@@ -94,8 +94,27 @@ def test_midnight_does_not_lower_the_projection(conn) -> None:
     assert len(found(conn, at(5) + timedelta(minutes=15))) == 1
 
 
-def test_it_waits_for_two_days_of_bills(conn) -> None:
-    budget(conn, "2026-12", 1)
+def test_spend_past_the_budget_fires_without_waiting_for_two_days(conn) -> None:
+    budget(conn, "2026-12", 100)
+    bill(conn, "2026-12-01", 100)
+    assert found(conn, at(1, 12)) == []
+
+    bill(conn, "2026-12-02", 50)
+    (finding,) = found(conn, at(2, 12))
+    assert finding.amount == "$150.00 of $100.00"
+    assert "already been billed $150.00" in finding.detail
+
+
+def test_spend_past_the_budget_is_judged_by_the_threshold_too(conn) -> None:
+    budget(conn, "2026-12", 100)
+    bill(conn, "2026-12-01", 105)
+
+    assert found(conn, at(1, 12), threshold=1.1) == []
+    assert len(found(conn, at(1, 12))) == 1
+
+
+def test_a_projection_waits_for_two_days_of_bills(conn) -> None:
+    budget(conn, "2026-12", 1000)
     bill(conn, "2026-11-30", 100)
     bill(conn, "2026-12-01", 100)
     bill(conn, "2026-12-02", 100)
