@@ -15,11 +15,13 @@ a run is never attributed to a different provider.
 
 import logging
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from sqlalchemy import Connection, text
 
+from monitor.budgets import Budget
 from monitor.collectors.base import UsageSource
 
 logger = logging.getLogger(__name__)
@@ -223,40 +225,6 @@ def upsert_cost_rows(conn: Connection, rows: list[dict[str, Any]], *, now: datet
     return len(rows)
 
 
-def budget_projection_query(conn: Connection, month: str, *, now: datetime) -> Any:
-    """Month-to-date, projected month-end, and percent of budget per scope.
-
-    The projection spreads the spend so far over the days up to the UTC date of *now*.
-    """
-    stmt = text(
-        """
-        SELECT
-            b.scope_id,
-            b.month,
-            b.amount_usd AS budget_usd,
-            COALESCE(SUM(c.amount_usd), 0) AS mtd_usd,
-            COALESCE(SUM(c.amount_usd), 0) / :day_of_month
-                * EXTRACT(DAY FROM (
-                    DATE_TRUNC('month', b.month::date)
-                    + INTERVAL '1 month' - INTERVAL '1 day'
-                )) AS projected_usd,
-            CASE
-                WHEN b.amount_usd = 0 THEN NULL
-                ELSE COALESCE(SUM(c.amount_usd), 0) / b.amount_usd * 100
-            END AS pct_of_budget
-        FROM budget b
-        LEFT JOIN cost_fact c ON c.scope_id = b.scope_id
-            AND c.day >= DATE_TRUNC('month', b.month::date)
-            AND c.day < DATE_TRUNC('month', b.month::date) + INTERVAL '1 month'
-        WHERE b.month = :month
-        GROUP BY b.scope_id, b.month, b.amount_usd
-        ORDER BY b.scope_id
-        """
-    )
-    day_of_month = now.astimezone(UTC).day
-    return conn.execute(stmt, {"month": month, "day_of_month": day_of_month}).fetchall()
-
-
 def upsert_price_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
     """Insert price rows, or update the price of rows already present. Returns the count."""
     for row in rows:
@@ -276,20 +244,17 @@ def upsert_price_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
     return len(rows)
 
 
-def upsert_budget_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
-    """Upsert budget rows. Returns the number of rows written."""
-    if not rows:
-        return 0
-    stmt = text(
-        """
-        INSERT INTO budget (scope_id, month, amount_usd)
-        VALUES (:scope_id, :month, :amount_usd)
-        ON CONFLICT (scope_id, month)
-        DO UPDATE SET amount_usd = EXCLUDED.amount_usd
-        """
-    )
-    conn.execute(stmt, rows)
-    return len(rows)
+def replace_budgets(conn: Connection, budgets: list[Budget]) -> None:
+    """Make the budget table hold exactly *budgets*."""
+    conn.execute(text("DELETE FROM budget"))
+    for budget in budgets:
+        conn.execute(
+            text(
+                "INSERT INTO budget (scope_id, month, amount_usd)"
+                " VALUES (:scope_id, :month, :amount_usd)"
+            ),
+            asdict(budget),
+        )
 
 
 def unused_keys_query(conn: Connection, days: int = 30, *, now: datetime) -> Any:

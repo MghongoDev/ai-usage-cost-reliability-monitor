@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # The rules the `rules` command evaluates (issue #39, ADR-0003).
     rules_file: str = "rules.yaml"
 
+    # The monthly budgets `load-budgets` stores (issue #44, ADR-0013).
+    budgets_file: str = "budgets.yaml"
+
     # Links carried by every alert notice. A rule's runbook file name is
     # appended to runbook_base_url.
     dashboard_url: str = "http://localhost:3000/d/overview"
