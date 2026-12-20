@@ -5,6 +5,7 @@ database. The full backtest, and the check that its table is unchanged, run
 in CI's backtest job.
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -169,3 +170,20 @@ def test_a_miss_nobody_explained_is_shown_and_fails_the_backtest() -> None:
     assert "no reason given" in table
     assert unexplained(report, {}) == ["runaway_loop"]
     assert unexplained(report, {"runaway_loop": "a per-key spend rule"}) == []
+
+
+def test_a_run_leaves_the_processs_loggers_working() -> None:
+    """The collectors log unknown fields; a backtest must not silence them."""
+    logger = logging.getLogger("monitor.collectors.example")
+    start = datetime(2026, 10, 1, tzinfo=UTC)
+
+    run_cycles(
+        settings.database_url,
+        seed=42,
+        scenarios=[],
+        start=start,
+        end=start + PLAN.cycle_every,
+        plan=PLAN,
+    )
+
+    assert not logger.disabled

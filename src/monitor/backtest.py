@@ -250,7 +250,9 @@ def _must(*args: str) -> None:
 
 
 def _migrate() -> None:
-    alembic = Config(str(ROOT / "alembic.ini"))
+    # No file name: migrations/env.py then leaves logging alone. With one, it
+    # runs fileConfig, which turns off every logger already created.
+    alembic = Config()
     alembic.set_main_option("script_location", str(ROOT / "migrations"))
     command.upgrade(alembic, "head")
 
