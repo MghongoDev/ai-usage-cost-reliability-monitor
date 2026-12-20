@@ -230,16 +230,18 @@ def _wired(url: str, seed: int, scenarios: list[Scenario], clock: _Clock) -> Ite
             engine.dispose()
 
 
-def _invoke(*args: str) -> int:
+def _invoke(*args: str) -> tuple[int, str]:
+    """Run one command; return its exit code and, when it failed, why."""
     result = CliRunner().invoke(cli.app, list(args))
-    if result.exception is not None and not isinstance(result.exception, SystemExit):
-        raise result.exception
-    return int(result.exit_code)
+    error = result.exception
+    reason = "" if error is None or isinstance(error, SystemExit) else repr(error)
+    return int(result.exit_code), reason or result.output[-500:]
 
 
 def _must(*args: str) -> None:
-    if _invoke(*args) != 0:
-        raise RuntimeError(f"monitor {' '.join(args)} failed in the backtest")
+    code, reason = _invoke(*args)
+    if code != 0:
+        raise RuntimeError(f"monitor {' '.join(args)} failed in the backtest: {reason}")
 
 
 def _migrate() -> None:
@@ -274,10 +276,13 @@ def run_cycles(
             _must("backfill", "--days", str((start - plan.history_start).days))
             while clock.now < end:
                 for step in CYCLE:
-                    if _invoke(step) == 0:
+                    code, reason = _invoke(step)
+                    if code == 0:
                         continue
                     if step != "collect":  # a collector outage fails collect, by design
-                        raise RuntimeError(f"monitor {step} failed at {clock.now.isoformat()}")
+                        raise RuntimeError(
+                            f"monitor {step} failed at {clock.now.isoformat()}: {reason}"
+                        )
                     failed_collects += 1
                 clock.now += plan.cycle_every
             with cli._database_engine().connect() as conn:
@@ -391,7 +396,14 @@ def render(report: Report, plan: Plan, known_misses: dict[str, str]) -> str:
 
 def _job(args: tuple[str, int, list[Scenario], datetime, datetime, Plan]) -> Run:
     server_url, seed, scenarios, start, end, plan = args
-    return run_cycles(server_url, seed=seed, scenarios=scenarios, start=start, end=end, plan=plan)
+    try:
+        return run_cycles(
+            server_url, seed=seed, scenarios=scenarios, start=start, end=end, plan=plan
+        )
+    except Exception as exc:
+        # Some exceptions cannot be sent back to the parent process; text always can.
+        names = ", ".join(s.name for s in scenarios) or "clean data"
+        raise RuntimeError(f"the backtest run for {names} failed: {exc!r}") from None
 
 
 def backtest(

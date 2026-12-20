@@ -85,6 +85,27 @@ def test_a_probe_that_waits_past_the_timeout_counts_as_a_timeout() -> None:
     assert run.probe_outcomes["openai"] == {"ok": 4}
 
 
+def test_a_collector_outage_fails_collect_and_the_cycles_go_on() -> None:
+    outage = scenario(
+        "collector_outage",
+        datetime(2026, 10, 9, tzinfo=UTC),
+        1,
+        {"type": "collector_outage", "provider": "openai"},
+    )
+
+    run = run_cycles(
+        settings.database_url,
+        seed=42,
+        scenarios=[outage],
+        start=outage.start - PLAN.cycle_every,  # the backfill runs before the outage
+        end=outage.start + outage.duration,
+        plan=PLAN,
+    )
+
+    assert run.failed_collects == 4
+    assert sum(run.probe_outcomes["openai"].values()) == 5
+
+
 def test_clean_data_raises_only_the_alerts_the_plan_expects() -> None:
     start = datetime(2026, 10, 1, tzinfo=UTC)
 
