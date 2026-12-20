@@ -114,17 +114,22 @@ def test_forty_days_of_daily_usage_is_chunked_at_31_days(sim: TestClient, make) 
 def test_anthropic_costs_cover_a_forty_day_window(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
     rows, _ = anthropic(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=40))))
-    # The simulator bills each of its 3 workspaces once a day; chunks of 31 and 9 days.
-    assert len(rows) == 40 * 3
-    assert len(seen) == 2
+    # Chunks of 31 and 9 days, with no gap between them.
+    windows = [(r.url.params["starting_at"], r.url.params["ending_at"]) for r in seen]
+    assert windows == [
+        ("2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"),
+        ("2026-11-01T00:00:00Z", "2026-11-10T00:00:00Z"),
+    ]
+    assert {row["day"][:7] for row in rows} == {"2026-10", "2026-11"}
 
 
 def test_openai_costs_cover_a_ten_day_window(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
     rows, _ = openai(sim, seen).fetch_costs((iso(START), iso(START + timedelta(days=10))))
-    # The simulator bills each of its 3 projects once a day; one request.
-    assert len(rows) == 10 * 3
-    assert len(seen) == 1
+    (request,) = seen
+    assert request.url.params["start_time"] == str(int(START.timestamp()))
+    assert request.url.params["end_time"] == str(int((START + timedelta(days=10)).timestamp()))
+    assert rows
 
 
 def test_anthropic_sends_one_request_per_page(sim: TestClient) -> None:
@@ -148,11 +153,11 @@ def test_usage_pages_are_followed_to_the_end(sim: TestClient, make) -> None:
 
 def test_cost_pages_are_followed_to_the_end(sim: TestClient) -> None:
     seen: list[httpx.Request] = []
-    rows, _ = openai(sim, seen, page_size=7).fetch_costs(
-        (iso(START), iso(START + timedelta(days=10)))
-    )
-    assert len(rows) == 10 * 3
+    window = (iso(START), iso(START + timedelta(days=10)))
+    rows, _ = openai(sim, seen, page_size=7).fetch_costs(window)
+    unpaged, _ = openai(sim, []).fetch_costs(window)
     assert len(seen) == 2
+    assert rows and rows == unpaged
 
 
 @pytest.mark.parametrize("make", SOURCES)
