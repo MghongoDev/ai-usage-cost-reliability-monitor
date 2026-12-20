@@ -18,8 +18,9 @@ larger budget before the money is gone.
 
 ## What to check
 
-1. Open the Cost dashboard in Grafana and find the scope in "Estimated cost
-   by scope". See whether the cost rose on one day or grew all month.
+1. Open the Cost dashboard in Grafana, set the time range to this month, and
+   find the scope in "Reconciliation by scope and day". See whether its bill
+   rose on one day or grew all month.
 2. Look at "Estimated cost by key" to find the key that spends the most.
 3. Read the scope's bills for the month:
    `SELECT day, sum(amount_usd) FROM cost_fact WHERE scope_id = '<scope>' AND day >= date_trunc('month', now() AT TIME ZONE 'UTC') GROUP BY day ORDER BY day;`
