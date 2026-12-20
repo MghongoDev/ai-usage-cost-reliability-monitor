@@ -1,7 +1,7 @@
 """Say whether a pull request can change the backtest table (#46, ADR-0016).
 
 Reads changed paths, one per line, and prints `needed=true` or `needed=false`
-for GITHUB_OUTPUT. The full backtest takes about 40 minutes in CI, so it runs
+for GITHUB_OUTPUT. The full backtest takes about 7 minutes in CI, so it runs
 only when the code, the data it reads, or the table itself changed.
 """
 

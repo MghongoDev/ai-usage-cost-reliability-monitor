@@ -92,12 +92,12 @@ jobs:
       - uses: ./.github/actions/run-cycle
 
   # Runs every scenario and 30 clean days, then fails if the table in
-  # docs/alert-eval.md would change (#46, ADR-0016). It takes about 40 minutes,
+  # docs/alert-eval.md would change (#46, ADR-0016). It takes about 7 minutes,
   # so a pull request runs it only when it changes something the table depends
   # on. Pushes to main and manual runs always run it.
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     services:
       postgres:
         image: public.ecr.aws/docker/library/postgres:18-alpine

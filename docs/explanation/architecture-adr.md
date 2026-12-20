@@ -159,7 +159,7 @@ pull request.
 The backtest runs collect, probe, rules and prune-raw every 15 minutes of
 simulated time, each incident and the clean month in its own empty database.
 `backtest.yaml` sets the seeds, the false-alert limit and the known misses. CI
-checks the table when a pull request can change it. The cost is a 40-minute
+checks the table when a pull request can change it. The cost is a 7-minute
 check on those pull requests.
 
 ## Index

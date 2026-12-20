@@ -38,15 +38,14 @@ database. ADR-0010 gave the simulator its own clock.
 5. **Waits do not take real time.** A probe outage's 35-second wait becomes a
    timeout at once. Collector retries happen at the same simulated moment.
 6. **CI checks the table only when it can change.** The full backtest takes
-   about 25 minutes on 8 cores, and an estimated 40 on CI's 4. The
-   `backtest` job runs
-   on every pull request, but runs the backtest only when the code, the data it
-   reads, or the table changed. Pushes to `main` always run it.
+   about 25 minutes on 8 local cores and 7 minutes on CI. The `backtest` job
+   runs on every pull request, but runs the backtest only when the code, the
+   data it reads, or the table changed. Pushes to `main` always run it.
 
 ## Consequences
 
 - A rule change cannot merge with an outdated table, but a pull request that
-  changes code waits about 40 minutes for the check.
+  changes code waits about 7 minutes for the check.
 - A run that crosses a collector retry sees no backoff, so the backtest cannot
   measure how retries delay a cycle.
 - A cycle takes about 0.6 seconds, most of it in collect and rules. The 30
