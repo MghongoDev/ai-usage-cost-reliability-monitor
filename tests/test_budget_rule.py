@@ -20,17 +20,6 @@ PARAMS = {"threshold": 1.0, "min_days": 2}
 TABLES = "budget, cost_fact, alert_event"
 
 
-@pytest.fixture()
-def conn():
-    """A connection whose writes are rolled back."""
-    engine = create_engine(settings.database_url)
-    with engine.connect() as connection:
-        connection.execute(text(f"TRUNCATE {TABLES}"))
-        yield connection
-        connection.rollback()
-    engine.dispose()
-
-
 def budget(conn: Connection, month: str, usd: float, scope: str = "wrkspc_01") -> None:
     conn.execute(
         text("INSERT INTO budget (scope_id, month, amount_usd) VALUES (:scope, :month, :usd)"),
@@ -133,6 +122,7 @@ def test_a_budget_applies_until_a_later_one_replaces_it(conn) -> None:
 def test_other_months_and_scopes_do_not_add_to_the_spend(conn) -> None:
     budget(conn, "2026-10", 300)
     bill(conn, "2026-11-30", 900)
+    bill(conn, "2027-01-01", 900)
     bill(conn, "2026-12-05", 900, scope="wrkspc_02")  # has no budget
     bill(conn, "2026-12-05", 10)
 

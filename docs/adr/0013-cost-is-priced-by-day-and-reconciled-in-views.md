@@ -25,7 +25,7 @@ be written a second time in the panels.
 
 1. **Two views hold the pricing rules.** `daily_cost` prices usage by
    provider, UTC day, scope, key and model. `daily_reconciliation` sets each
-   scope's estimate beside its bill. The code and the dashboards read both.
+   scope's estimate beside its bill. The dashboards read both.
 2. **Usage takes the newest price in effect on its own day.** An older price
    needs no end date. `effective_to`, when set, is the first day the price no
    longer applies. The probe spend cap picks prices the same way.
@@ -36,7 +36,7 @@ be written a second time in the panels.
    `price_table`, a wrong price would change the bill and the estimate
    together and the error would stay at zero. A bill for today covers the
    hours that have started.
-5. **Collection starts at midnight UTC.** A bill covers a whole day, so a day
+5. **`collect` starts its window at midnight UTC.** A bill covers a whole day, so a day
    whose usage was fetched in part would look under-estimated.
 6. **Budgets live in `budgets.yaml`.** An amount applies from its month until
    a later entry for the scope replaces it. `load-budgets` makes the table

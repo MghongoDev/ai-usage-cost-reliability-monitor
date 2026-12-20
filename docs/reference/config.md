@@ -51,6 +51,7 @@ The monitor reads its settings from the environment, in
   `SLACK_WEBHOOK_URL` is set, otherwise to the console. Every notice carries
   `DASHBOARD_URL` and the rule's runbook under `RUNBOOK_BASE_URL`.
 - `HEALTHCHECKS_PING_URL` is configured but not yet read by monitor code.
+- The `load-budgets` command reads `BUDGETS_FILE`.
 - The `prune-raw` command reads `RAW_PAYLOAD_RETENTION_DAYS`.
 
 ## Related

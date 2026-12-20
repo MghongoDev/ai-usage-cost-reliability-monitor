@@ -19,17 +19,6 @@ CLASSES = ("input_uncached", "input_cached", "cache_creation", "output")
 TABLES = "usage_fact, cost_fact, price_table, key_inventory, collector_run, raw_payload"
 
 
-@pytest.fixture()
-def conn():
-    """A connection whose writes are rolled back."""
-    engine = create_engine(settings.database_url)
-    with engine.connect() as connection:
-        connection.execute(text(f"TRUNCATE {TABLES}"))
-        yield connection
-        connection.rollback()
-    engine.dispose()
-
-
 def add_price(
     conn: Connection,
     usd: float,

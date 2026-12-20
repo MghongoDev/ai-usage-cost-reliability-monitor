@@ -21,11 +21,12 @@ larger budget before the money is gone.
 1. Open the Cost dashboard in Grafana, set the time range to this month, and
    find the scope in "Reconciliation by scope and day". See whether its bill
    rose on one day or grew all month.
-2. Look at "Estimated cost by key" to find the key that spends the most.
+2. Find the keys with the highest estimated cost in the scope:
+   `SELECT api_key_id, sum(estimated_usd) FROM daily_cost WHERE scope_id = '<scope>' AND day >= date_trunc('month', now() AT TIME ZONE 'UTC') GROUP BY api_key_id ORDER BY 2 DESC NULLS LAST;`
 3. Read the scope's bills for the month:
    `SELECT day, sum(amount_usd) FROM cost_fact WHERE scope_id = '<scope>' AND day >= date_trunc('month', now() AT TIME ZONE 'UTC') GROUP BY day ORDER BY day;`
 4. Check whether `usage.anomaly` is firing for one of the scope's keys. A
-   runaway loop sets off both alerts.
+   runaway loop can set off both alerts.
 
 ## What to do
 

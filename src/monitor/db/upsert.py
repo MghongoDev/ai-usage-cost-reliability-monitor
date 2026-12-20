@@ -9,7 +9,9 @@ retention period (ADR-0004).
 Every function that stamps rows with a time takes it as `now`, the cycle time,
 so a cycle can run at a past time (#62, ADR-0011).
 
-Issues: #35, #36, #54, #62. The source supplies its own provider and endpoint labels, so
+replace_budgets makes the budget table match budgets.yaml (ADR-0013).
+
+Issues: #35, #36, #44, #54, #62. The source supplies its own provider and endpoint labels, so
 a run is never attributed to a different provider.
 """
 

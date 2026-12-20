@@ -4,21 +4,24 @@ Every test runs with the probe jitter sleep turned off, so a test that runs
 `probe` does not wait up to PROBE_JITTER_SECONDS. A test that checks the
 jitter patches `cli._sleep` itself (#37, ADR-0005).
 
-`collect_at` runs the `collect` command against the simulator at a fixed time
-(#44).
+`conn` is a connection with empty cost, usage, price and budget tables, whose
+writes are rolled back. `collect_at` runs the `collect` command against the
+simulator at a fixed time (#44).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Connection, create_engine, text
 from typer.testing import CliRunner
 
 import monitor.cli as cli
 from monitor.collectors.anthropic import AnthropicUsageSource
 from monitor.collectors.openai import OpenAIUsageSource
+from monitor.config import settings
 from monitor.simulator.app import create_app
 
 
@@ -63,3 +66,14 @@ def collect_at(monkeypatch: pytest.MonkeyPatch) -> Callable[[datetime], None]:
         assert result.exit_code == 0, result.output
 
     return collect
+
+
+@pytest.fixture()
+def conn() -> Iterator[Connection]:
+    """A connection to emptied tables; a test's writes are rolled back."""
+    engine = create_engine(settings.database_url)
+    with engine.connect() as connection:
+        connection.execute(text("TRUNCATE usage_fact, cost_fact, price_table, budget"))
+        yield connection
+        connection.rollback()
+    engine.dispose()

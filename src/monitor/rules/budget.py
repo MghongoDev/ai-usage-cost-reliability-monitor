@@ -78,8 +78,8 @@ def budget_projection_rule(
             Finding(
                 subject=row.scope_id,
                 detail=f"{row.scope_id} is on course to spend ${projected:,.2f} in"
-                f" {now:%B %Y}, {projected / budget:.0%} of its ${budget:,.2f} budget."
-                f" Billed since {covered_from:%d %B}: ${spent:,.2f}",
+                f" {now:%B %Y}, {projected / budget:.0%} of its ${budget:,.2f} budget,"
+                f" with ${spent:,.2f} billed since {covered_from:%d %B}",
                 provider=row.provider,
                 scope_id=row.scope_id,
                 amount=f"${projected:,.2f} of ${budget:,.2f}",
