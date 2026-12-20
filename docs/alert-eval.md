@@ -29,8 +29,9 @@ False alerts on 30 clean days: 0, with 10 allowed. The clean run also raised 16 
 
 ## How alerts are counted
 
-`backtest.yaml` sets the seeds, the dates and the false-alert limit. It was
-committed before any full backtest ran.
+`backtest.yaml` sets the seeds, the dates and the false-alert limit. Those, the
+counting rules below and the expected alerts were committed before any full
+backtest ran. The known miss was added after the tuning run.
 
 - **False alert:** a fire notice during the 30 clean days. Alerts listed under
   `expected_on_clean_data` do not count, because they describe the simulator's
@@ -39,7 +40,8 @@ committed before any full backtest ran.
   naming alerts.
 - **Detection:** the first fire notice during an incident's window, or in the
   day after it, that names the incident's provider, and its key when the
-  incident has one. An alert that the clean run on the same seed also raises
+  incident has one. An alert about the whole provider, with no key, also
+  counts. An alert that the clean run on the same seed also raises
   does not count as a detection.
 - **Detection delay:** the time from the start of the window to that notice.
   Cycles run every 15 minutes, so the delay is a multiple of 15 minutes.

@@ -80,7 +80,7 @@ def test_seed_prices_restores_a_changed_price(db) -> None:
 
 
 def test_every_price_covers_the_backtests_history(db) -> None:
-    """The backtest replays usage from 1 September 2026 (#46, ADR-0013).
+    """The backtest runs over usage from 1 September 2026 (#46, ADR-0013).
 
     Usage on a day before a model's price takes effect is unpriced, so an
     earlier start date would hide the cost of the backtest's first weeks.

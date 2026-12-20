@@ -12,8 +12,8 @@ one seed and reported on another, and a false-alert limit on clean data is set
 before looking. Until now `src/monitor/backtest.py` returned fixed rows and
 always reported zero false alerts.
 
-ADR-0011 made every command read one clock, and ADR-0010 gave the simulator its
-own clock. Both say a backtest needs an empty database.
+ADR-0011 made every command read one clock and says a backtest needs an empty
+database. ADR-0010 gave the simulator its own clock.
 
 ## Decision
 
@@ -27,15 +27,19 @@ own clock. Both say a backtest needs an empty database.
    has four weeks of history.
 3. **An incident runs from a day before its window to a day after it.** The
    first fire notice in that span that names the incident's provider, and its
-   key when it has one, is the detection. An alert the clean run also raises
+   key when it has one, is the detection. An alert about the whole provider,
+   with no key, also counts for a key's incident. An alert the clean run also raises
    does not count.
 4. **`backtest.yaml` holds the rules of the game.** It sets the seeds, the dates,
    the false-alert limit, the alerts that are true of clean data, and the known
-   misses. Its counting rules were committed before the first full run.
+   misses. The counting rules, the limit and the expected alerts were committed
+   before the first full run. The known miss was added after the tuning run,
+   which confirmed the miss issue #46 predicted.
 5. **Waits do not take real time.** A probe outage's 35-second wait becomes a
    timeout at once. Collector retries happen at the same simulated moment.
 6. **CI checks the table only when it can change.** The full backtest takes
-   about 25 minutes on 8 cores, and an estimated 40 on CI's 4. The `backtest` job runs
+   about 25 minutes on 8 cores, and an estimated 40 on CI's 4. The
+   `backtest` job runs
    on every pull request, but runs the backtest only when the code, the data it
    reads, or the table changed. Pushes to `main` always run it.
 

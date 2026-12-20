@@ -149,8 +149,9 @@ clean days get their own empty database. `backtest.yaml` sets it up and
 
 **Detection delay**
 The time from the start of an incident's window to the first fire notice that
-names the incident's provider, or its key. It is a multiple of the 15-minute
-cycle.
+names the incident's provider, and its key when the incident has one. An alert
+about the whole provider, with no key, also counts. It is a multiple of the
+15-minute cycle.
 
 **False alert**
 A fire notice during the backtest's clean days that `backtest.yaml` does not
