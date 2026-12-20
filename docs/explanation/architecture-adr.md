@@ -55,9 +55,9 @@ the run, and the next cycle re-pulls the window.
 Probes use a probe key and one of each provider's own models, never an admin
 key. `seed-prices` loads the prices, and `probe` stops for the day once the
 estimated probe spend reaches $0.50. Skips go in `probe_skip`, so they do not
-count as outages. Each provider is probed at most once an hour, after up to
-30 seconds of random wait. The cost is one availability point an hour per
-provider, so one failed probe moves the 1-hour window a long way.
+count as outages. Each provider is probed every 15 minutes, after up to
+30 seconds of random wait. The cost is that a 1-hour window holds only four
+results, so one failed probe moves it by 25 points.
 
 ## ADR 0006: The per-key usage anomaly score
 

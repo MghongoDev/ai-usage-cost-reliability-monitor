@@ -53,8 +53,8 @@ equivalent), it sent nothing. Set a key that can only call the message API.
 
 `probe` prints why it sent nothing:
 
-- `not due`: the provider was probed less than `PROBE_INTERVAL_MINUTES`
-  ago. Wait for a later cycle.
+- `not due`: the provider was probed less than 10 minutes ago, which is
+  `PROBE_INTERVAL_MINUTES` less 5 minutes. Wait for the next cycle.
 - `skipped (spend_cap ...)`: today's probe spend reached
   `PROBE_DAILY_CAP_USD`. Probes start again after UTC midnight. Read
   `probe_skip` for the spend and the cap, and check `probe_result` for

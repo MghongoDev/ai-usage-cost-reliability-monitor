@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     # Probes stop for the day once their estimated spend reaches this cap.
     probe_daily_cap_usd: float = 0.50
 
-    # Each provider is probed at most once per interval, after a random wait
-    # of 0 to PROBE_JITTER_SECONDS.
-    probe_interval_minutes: int = 60
+    # Each provider is probed once per interval, after a random wait of 0 to
+    # PROBE_JITTER_SECONDS (#45).
+    probe_interval_minutes: int = 15
     probe_jitter_seconds: int = 30
 
     # Alerting. Empty means the console sink.
