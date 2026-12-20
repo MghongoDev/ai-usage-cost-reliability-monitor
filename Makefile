@@ -30,7 +30,7 @@ backfill:
 	uv run monitor backfill
 
 collect:
-	uv run monitor collect --provider $(or $(PROVIDER),all)
+	uv run monitor collect --provider $(or $(PROVIDER),all) --days $(or $(DAYS),2)
 
 probe:
 	uv run monitor probe
@@ -52,8 +52,7 @@ run:
 demo:
 	$(MAKE) up
 	$(MAKE) migrate
-	uv run monitor collect --days 6
-	$(MAKE) probe rules prune-raw
+	$(MAKE) cycle DAYS=6
 	@echo
 	@echo "The demo is ready."
 	@echo "  Grafana:        http://localhost:3000/d/overview"
