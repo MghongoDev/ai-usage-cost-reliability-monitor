@@ -6,6 +6,7 @@ in CI's backtest job.
 """
 
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -149,7 +150,7 @@ def test_a_miss_names_the_rule_that_would_catch_it() -> None:
         false_alerts=[],
     )
 
-    table = render(report, PLAN, known_misses={"runaway_loop": "a per-key spend rule"})
+    table = render(report, replace(PLAN, known_misses={"runaway_loop": "a per-key spend rule"}))
 
     assert "| runaway_loop |" in table
     assert "known miss: a per-key spend rule" in table
@@ -164,12 +165,13 @@ def test_a_miss_nobody_explained_is_shown_and_fails_the_backtest() -> None:
         false_alerts=[],
     )
 
-    table = render(report, PLAN, known_misses={})
+    table = render(report, replace(PLAN, known_misses={}))
 
     assert "| runaway_loop |" in table
     assert "no reason given" in table
-    assert unexplained(report, {}) == ["runaway_loop"]
-    assert unexplained(report, {"runaway_loop": "a per-key spend rule"}) == []
+    assert unexplained(report, replace(PLAN, known_misses={})) == ["runaway_loop"]
+    known = replace(PLAN, known_misses={"runaway_loop": "a per-key spend rule"})
+    assert unexplained(report, known) == []
 
 
 def test_a_run_leaves_the_processs_loggers_working() -> None:

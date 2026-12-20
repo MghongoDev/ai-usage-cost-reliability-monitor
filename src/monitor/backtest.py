@@ -55,6 +55,7 @@ from monitor.simulator.app import create_app
 from monitor.simulator.scenarios import Scenario, load_scenarios
 
 ROOT = Path(__file__).resolve().parents[2]
+# The same steps, in the same order, as `make cycle` and the scheduled workflow.
 CYCLE = ("collect", "probe", "rules", "prune-raw")
 PROBE_TIMEOUT = float(inspect.signature(ProbeRunner).parameters["timeout"].default)
 DOC = ROOT / "docs" / "alert-eval.md"
@@ -186,27 +187,33 @@ def _no_wait(_seconds: float) -> None:
 
 @contextmanager
 def _wired(url: str, seed: int, scenarios: list[Scenario], clock: _Clock) -> Iterator[_Recorder]:
-    """Point the CLI's clock, sources, probes, sink and database at this run."""
+    """Point the CLI's clock, sources, probes, sink and database at this run.
+
+    Everything opened or patched here is undone on the way out, in reverse.
+    """
     waited: list[float] = []
     app = create_app(seed=seed, scenarios=scenarios, clock=clock, sleep=waited.append)
-    simulator = TestClient(app).__enter__()
-    transport = _transport(simulator, waited)
     recorder = _Recorder(clock)
-    engine = create_engine(url)
-
-    def source(cls: Callable[..., Any], provider: str) -> Callable[..., Any]:
-        def build(**_: Any) -> Any:
-            built = cls(f"http://sim/{provider}", "backtest", transport=transport)
-            built.client._sleep = _no_wait  # a retry happens at the same simulated time
-            return built
-
-        return build
-
-    def runner(**kwargs: Any) -> ProbeRunner:
-        base_url = f"http://sim/{kwargs['provider']}"
-        return ProbeRunner(**{**kwargs, "base_url": base_url, "transport": transport})
 
     with ExitStack() as stack:
+        transport = _transport(stack.enter_context(TestClient(app)), waited)
+        engine = create_engine(url)
+        stack.callback(engine.dispose)
+
+        def source(cls: Callable[..., Any], provider: str) -> Callable[..., Any]:
+            def build(**_: Any) -> Any:
+                built = cls(f"http://sim/{provider}", "backtest", transport=transport)
+                # A retry happens at the same simulated time. The sources take no
+                # sleep argument, and adding one only for the backtest is not worth it.
+                built.client._sleep = _no_wait
+                return built
+
+            return build
+
+        def runner(**kwargs: Any) -> ProbeRunner:
+            base_url = f"http://sim/{kwargs['provider']}"
+            return ProbeRunner(**{**kwargs, "base_url": base_url, "transport": transport})
+
         patch = stack.enter_context
         patch(mock.patch.object(cli, "_utcnow", clock))
         patch(mock.patch.object(cli, "_sleep", _no_wait))
@@ -228,11 +235,7 @@ def _wired(url: str, seed: int, scenarios: list[Scenario], clock: _Clock) -> Ite
         patch(mock.patch.object(config.settings, "database_url", url))
         patch(mock.patch.object(config.settings, "slack_webhook_url", ""))
         patch(mock.patch.object(config.settings, "probe_jitter_seconds", 0))
-        try:
-            yield recorder
-        finally:
-            engine.dispose()
-            simulator.__exit__(None, None, None)
+        yield recorder
 
 
 def _invoke(*args: str) -> tuple[int, str]:
@@ -327,6 +330,7 @@ def detect(
         for a in sorted(alerts, key=lambda a: (a.at, a.rule_id))
         if scenario.start <= a.at <= until
         and a.provider == effect.provider
+        # An alert about the whole provider, with no key, counts for a key's incident.
         and (key is None or a.api_key_id in (None, key))
         and a.fingerprint not in noise
     ]
@@ -364,16 +368,16 @@ def _span(delta: timedelta) -> str:
     return " ".join(p for p in parts if p) or "0m"
 
 
-def unexplained(report: Report, known_misses: dict[str, str]) -> list[str]:
+def unexplained(report: Report, plan: Plan) -> list[str]:
     """Incidents missed with no rule named in backtest.yaml known_misses."""
     return [
         r.scenario.name
         for r in report.incidents
-        if r.caught_by is None and r.scenario.name not in known_misses
+        if r.caught_by is None and r.scenario.name not in plan.known_misses
     ]
 
 
-def render(report: Report, plan: Plan, known_misses: dict[str, str]) -> str:
+def render(report: Report, plan: Plan) -> str:
     """The table for docs/alert-eval.md."""
     lines = [
         f"Seed {report.seed}. Thresholds tuned on seed {plan.tuning_seed}.",
@@ -384,7 +388,7 @@ def render(report: Report, plan: Plan, known_misses: dict[str, str]) -> str:
     for r in report.incidents:
         window = f"{r.scenario.start:%d %b %H:%M}, {_span(r.scenario.duration)}"
         if r.caught_by is None or r.delay is None:
-            reason = known_misses.get(r.scenario.name)
+            reason = plan.known_misses.get(r.scenario.name)
             note = f"known miss: {reason}" if reason else "no reason given"
             row = ["no", "", note, ""]
         else:
@@ -466,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
     seed = plan.report_seed if args.seed is None else args.seed
     scenarios = load_scenarios(args.scenarios)
     report = backtest(config.settings.database_url, seed, scenarios, plan, args.workers)
-    table = render(report, plan, plan.known_misses)
+    table = render(report, plan)
     print(table, end="")
 
     doc_path = Path(args.doc)
@@ -481,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     if len(report.false_alerts) > plan.false_alert_budget:
         print("[backtest] more false alerts than the budget allows", file=sys.stderr)
         failed = True
-    missed = unexplained(report, plan.known_misses)
+    missed = unexplained(report, plan)
     if missed:
         names = ", ".join(missed)
         print(
