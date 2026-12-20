@@ -49,6 +49,34 @@ jobs:
       - name: Test
         run: make test
 
+  # One real cycle on every pull request (#48). The scheduled workflow runs the
+  # same steps.
+  cycle-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANTHROPIC_BASE_URL: http://localhost:8001/anthropic
+      OPENAI_BASE_URL: http://localhost:8001/openai
+      # The wait spreads probes out over time, which a single cycle does not need.
+      PROBE_JITTER_SECONDS: "0"
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:18-alpine
+        env:
+          POSTGRES_USER: monitor
+          POSTGRES_PASSWORD: monitor
+          POSTGRES_DB: monitor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-cycle
+
   trivy:
     runs-on: ubuntu-latest
     steps:

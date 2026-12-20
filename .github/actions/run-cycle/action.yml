@@ -1,0 +1,60 @@
+name: Run one cycle
+description: >-
+  Collect, probe, evaluate rules and prune against a Postgres service and a
+  simulator started here, then fail unless the cycle left data behind (#48).
+  The job supplies DATABASE_URL and the two provider base URLs.
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v4
+      with:
+        python-version: "3.12"
+        enable-cache: true
+    - name: Install dependencies
+      shell: bash
+      run: make install
+    - name: Migrate
+      shell: bash
+      run: make migrate
+    - name: Start simulator
+      shell: bash
+      run: |
+        # Run from the venv, not through `uv run`: a live `uv run` holds the
+        # uv cache lock, and setup-uv's post step then hangs on cache prune.
+        nohup .venv/bin/python -m uvicorn monitor.simulator.app:app --port 8001 \
+          > simulator.log 2>&1 &
+        echo $! > simulator.pid
+        for _ in $(seq 1 30); do
+          curl -sf -o /dev/null localhost:8001/health && exit 0
+          sleep 1
+        done
+        cat simulator.log
+        exit 1
+    - name: Collect
+      shell: bash
+      run: make collect
+    - name: Probe
+      shell: bash
+      run: make probe
+    - name: Evaluate rules
+      shell: bash
+      run: make rules
+    - name: Prune old raw payloads
+      if: always()
+      shell: bash
+      run: make prune-raw
+    - name: Check the cycle left data
+      shell: bash
+      run: make check-cycle
+    - name: Stop simulator
+      if: always()
+      shell: bash
+      run: if [ -f simulator.pid ]; then kill "$(cat simulator.pid)" || true; fi
+    - name: Upload simulator log
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: simulator-log
+        path: simulator.log
+        retention-days: 3
