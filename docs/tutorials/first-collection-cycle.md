@@ -40,17 +40,18 @@ make rules
 `monitor rules` evaluates the rules in `rules.yaml` and stores each alert's
 state. It ends with `[rules] evaluated 10 of 10 rules`.
 
-The naming rule needs to see a problem twice. If the first run prints no notices,
-run `make rules` again. You then get one for each of the 12 simulator keys,
-because names like `Key 1` have a capital letter and a space:
+The naming rule needs to see a problem twice, so run `make rules` again if you
+have not run a cycle before. You get one notice for each of the 12 simulator
+keys, because names like `Key 1` have a capital letter and a space:
 
 ```text
 [alert] FIRING: API key name breaks the naming convention
   what: Key apikey_01 has name 'Key 1', which does not match ^[a-z0-9_-]+$
 ```
 
-The next run prints no notices. The alerts are still firing, and the monitor
-does not repeat itself until the next reminder.
+The next run does not repeat them. The alerts are still firing, and the monitor
+stays quiet until the next reminder. You may see other alerts too, depending on
+the time of day.
 
 ## 4. Read the control plane
 
@@ -76,7 +77,7 @@ Each dataset endpoint returns `{"dataset": "usage", "rows": [...]}`.
 - `/cost` rows carry `provider`, `day`, and `amount_usd`.
 - `/probes` rows carry `provider`, `probed_at`, `outcome`, and
   `latency_ms`.
-- `/alerts?state=firing` returns the 12 naming alerts.
+- `/alerts?state=firing` returns at least the 12 naming alerts.
 - `/metrics` returns `# TYPE monitor_usage_rows counter` families.
 
 ## Troubleshooting

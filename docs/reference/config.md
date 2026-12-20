@@ -29,7 +29,7 @@ suit the Compose services, so a local run needs no `.env`.
 | HEALTHCHECKS_PING_URL | (empty) | Dead-man's switch ping URL. Defined but not yet wired to a sink. |
 | RAW_PAYLOAD_RETENTION_DAYS | 14 | Days to keep raw payloads. `monitor prune-raw` deletes older ones every cycle (ADR-0004). |
 | SEED | 42 | Simulator seed. The same seed gives the same data (ADR-0010). Delete the old data when you change it ([Quick start](../tutorials/quickstart.md#change-the-data)). |
-| SCENARIOS_FILE | scenarios.yaml | The scenarios the simulator injects ([scenarios reference](scenarios.md)). |
+| SCENARIOS_FILE | scenarios.yaml | The scenarios the simulator injects ([scenarios reference](scenarios.md)). The Compose simulator always uses `scenarios.yaml`. |
 
 ## Environment file
 
