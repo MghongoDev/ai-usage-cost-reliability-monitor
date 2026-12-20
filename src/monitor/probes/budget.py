@@ -1,12 +1,12 @@
 """The daily probe spend cap: estimate today's probe spend and record skips.
 
 Today's spend is the input and output tokens stored in probe_result since UTC
-midnight, priced from price_table at the price in effect on that day. Probe
+midnight, priced from price_table at the newest price in effect on that day. Probe
 input is priced as uncached input. When the spend reaches the cap, or the
 probe model has no price, the probe is skipped and a probe_skip row records
 why. An unpriced model fails closed, because its spend cannot be bounded.
 
-Issue: #37. ADR: 0005.
+Issues: #37, #44 (newest price). ADRs: 0005, 0013.
 """
 
 from dataclasses import dataclass
@@ -42,6 +42,16 @@ def _in_effect(alias: str, moment: str) -> str:
     )
 
 
+def _newest_price(token_class: str) -> str:
+    """SQL: the newest price in effect when probe *r* ran, the one daily_cost would use."""
+    return (
+        "SELECT p.usd_per_million FROM price_table p"
+        " WHERE p.provider = r.provider AND p.model = r.model"
+        f" AND p.token_class = '{token_class}' AND {_in_effect('p', 'r.probed_at')}"
+        " ORDER BY p.effective_from DESC LIMIT 1"
+    )
+
+
 def _day_start(now: datetime) -> datetime:
     return datetime.combine(now.date(), time(0), tzinfo=now.tzinfo)
 
@@ -71,18 +81,12 @@ def spend_today(conn: Connection, now: datetime) -> Decimal:
                 + COALESCE(r.output_tokens, 0) * pout.usd_per_million
             ) / 1000000, 0)
             FROM probe_result r
-            JOIN price_table pin
-              ON pin.provider = r.provider AND pin.model = r.model
-             AND pin.token_class = 'input_uncached'
-             AND """
-            + _in_effect("pin", "r.probed_at")
-            + """
-            JOIN price_table pout
-              ON pout.provider = r.provider AND pout.model = r.model
-             AND pout.token_class = 'output'
-             AND """
-            + _in_effect("pout", "r.probed_at")
-            + """
+            CROSS JOIN LATERAL ("""
+            + _newest_price("input_uncached")
+            + """) pin
+            CROSS JOIN LATERAL ("""
+            + _newest_price("output")
+            + """) pout
             WHERE r.probed_at >= :day_start AND r.probed_at <= :now
             """
         ),
