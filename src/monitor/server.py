@@ -112,8 +112,8 @@ class MonitorAPI:
             return self._serve("probes", None, limit)
 
         @app.get("/slo", tags=["datasets"])
-        def slo(limit: int = Query(100)) -> dict[str, Any]:
-            return self._serve("slo", None, limit)
+        def slo() -> dict[str, Any]:
+            return {"dataset": "slo", "rows": self._provider_health()}
 
         @app.get("/alerts", tags=["datasets"])
         def alerts(state: str | None = Query(None), limit: int = Query(100)) -> dict[str, Any]:
@@ -193,17 +193,6 @@ class MonitorAPI:
                     """
                 )
                 rows = _row_dicts(conn, stmt, {"limit": limit})
-            elif dataset == "slo":
-                stmt = text(
-                    """
-                    SELECT provider, slo_name, "window", "start", "end",
-                           availability_pct, error_budget_burn_pct
-                    FROM sloe_metric
-                    ORDER BY "start" DESC
-                    LIMIT :limit
-                    """
-                )
-                rows = _row_dicts(conn, stmt, {"limit": limit})
             elif dataset == "alerts":
                 params: dict[str, Any] = {"limit": limit}
                 if state is not None:
@@ -226,6 +215,19 @@ class MonitorAPI:
             else:  # pragma: no cover - defensive
                 raise ValueError(f"unknown dataset: {dataset}")
             return {"dataset": dataset, "rows": rows}
+
+    def _provider_health(self) -> list[dict[str, Any]]:
+        """Each provider's health over the last hour, day and 30 days (#45, ADR-0014)."""
+        stmt = text(
+            """
+            SELECT w.lookback AS "window", h.*
+            FROM unnest(ARRAY['1h', '24h', '30d']) WITH ORDINALITY AS w (lookback, position)
+            CROSS JOIN provider_health(now(), w.lookback::interval) h
+            ORDER BY w.position, h.provider
+            """
+        )
+        with self._connect() as conn:
+            return _row_dicts(conn, stmt, {})
 
     # -- metrics ------------------------------------------------------------
 

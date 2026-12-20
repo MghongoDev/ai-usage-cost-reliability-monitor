@@ -305,7 +305,14 @@ class TestDatasets:
         assert response.status_code == 200
         body = response.json()
         assert body["dataset"] == "slo"
-        assert isinstance(body["rows"], list)
+        assert [(row["window"], row["provider"]) for row in body["rows"]] == [
+            (window, provider)
+            for window in ("1h", "24h", "30d")
+            for provider in ("anthropic", "openai")
+        ]
+        for row in body["rows"]:
+            assert (row["availability_pct"] is None) == (row["up"] + row["down"] == 0)
+            assert sum(row["outcomes"].values()) >= row["up"] + row["down"]
 
     def test_alerts_rows(self, api: MonitorAPI, seeded: None) -> None:
         response = _client(api).get("/alerts")

@@ -132,6 +132,16 @@ its own rates, so a wrong price shows up as an error. Budgets come from
 known gap is Anthropic's one-hour cache writes, which put its estimate about 1%
 under the bill.
 
+## ADR 0014: Provider health comes from probes, and the burn alert has two windows
+
+- Source: `docs/adr/0014-provider-health-comes-from-probes.md`
+
+One database function turns probes into availability, latency percentiles and
+burn rate, for any window and any time. Only the provider's own failures count
+as down. An hour without a usable probe result is unknown. The alert fires when
+the last hour or the last day burns the 1% error budget too fast. The cost is
+that it can stay open for up to a day after a long outage ends.
+
 ## Index
 
 | ADR | Decision |
@@ -149,6 +159,7 @@ under the bill.
 | 0011 | The cycle runs on one clock |
 | 0012 | Grafana reads Postgres as a read-only role |
 | 0013 | Cost is priced by day and reconciled in database views |
+| 0014 | Provider health comes from probes, and the burn alert has two windows |
 
 ## Related
 

@@ -14,8 +14,8 @@ base URL. The simulator had no message endpoint, so every probe stored a
 404.
 
 The spec names no cap, no frequency, and no way to price a probe. Nothing
-loaded prices into `price_table` outside the tests. Availability counts every
-`probe_result` outcome other than `ok` as down.
+loaded prices into `price_table` outside the tests. Availability counted every
+`probe_result` outcome other than `ok` as down, until ADR-0014.
 
 ## Decision
 
