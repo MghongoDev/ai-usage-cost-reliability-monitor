@@ -7,22 +7,18 @@ before it sends a query, so `expand` does the same here.
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 import yaml
-from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from typer.testing import CliRunner
 
 import monitor.cli as cli
-from monitor.collectors.anthropic import AnthropicUsageSource
-from monitor.collectors.openai import OpenAIUsageSource
 from monitor.config import Settings, settings
-from monitor.simulator.app import create_app
 
 GRAFANA = Path(__file__).parent.parent / "grafana"
 READER = "grafana_reader"
@@ -70,42 +66,13 @@ def db():
 
 
 @pytest.fixture()
-def collected(db, monkeypatch: pytest.MonkeyPatch) -> None:
+def collected(db, collect_at: Callable[[datetime], None]) -> None:
     """Two collect cycles a day apart, so the key inventory has two snapshots."""
-    simulator = TestClient(create_app())
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        response = simulator.request(
-            request.method,
-            request.url.path,
-            params=dict(request.url.params),
-            headers=dict(request.headers),
-        )
-        return httpx.Response(response.status_code, json=response.json(), request=request)
-
-    transport = httpx.MockTransport(answer)
-    monkeypatch.setattr(
-        cli.anthropic,
-        "AnthropicUsageSource",
-        lambda **_: AnthropicUsageSource(
-            base_url="http://sim/anthropic", admin_key="test-key", transport=transport
-        ),
-    )
-    monkeypatch.setattr(
-        cli.openai,
-        "OpenAIUsageSource",
-        lambda **_: OpenAIUsageSource(
-            base_url="http://sim/openai", admin_key="test-key", transport=transport
-        ),
-    )
     with db.begin() as conn:
         conn.execute(text(f"TRUNCATE {TABLES}"))
-    runner = CliRunner()
-    assert runner.invoke(cli.app, ["seed-prices"]).exit_code == 0
-    for moment in (NOW - timedelta(days=1), NOW):
-        monkeypatch.setattr(cli, "_utcnow", lambda moment=moment: moment)
-        result = runner.invoke(cli.app, ["collect"])
-        assert result.exit_code == 0, result.output
+    assert CliRunner().invoke(cli.app, ["seed-prices"]).exit_code == 0
+    collect_at(NOW - timedelta(days=1))
+    collect_at(NOW)
 
 
 def rows(db, title: str) -> list[dict[str, Any]]:

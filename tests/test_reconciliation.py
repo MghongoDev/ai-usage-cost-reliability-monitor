@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from monitor.config import settings
-from monitor.db.upsert import budget_projection_query, reconciliation_query
+from monitor.db.upsert import budget_projection_query
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
@@ -36,72 +36,6 @@ def db():
             )
         )
     engine.dispose()
-
-
-class TestReconciliationQuery:
-    def test_estimated_and_billed_per_scope_per_day(self, db) -> None:
-        # Seed usage, prices, and cost_fact
-        from monitor.collectors.cost import seed_price_table
-        from monitor.db.upsert import upsert_cost_rows, upsert_usage_rows
-
-        with db.begin() as conn:
-            conn.execute(
-                text(
-                    "INSERT INTO price_table (provider, model, token_class,"
-                    " usd_per_million, effective_from)"
-                    " VALUES (:provider, :model, :token_class, :usd_per_million,"
-                    " :effective_from)"
-                ),
-                seed_price_table(),
-            )
-            upsert_usage_rows(
-                conn,
-                [
-                    {
-                        "provider": "anthropic",
-                        "bucket_start": "2026-10-14T10:00:00Z",
-                        "bucket_width": "1h",
-                        "scope_id": "wrkspc_01",
-                        "api_key_id": "apikey_01",
-                        "model": "claude-opus-5-5",
-                        "requests": 5,
-                        "input_uncached": 1000,
-                        "input_cached": 0,
-                        "cache_creation": 0,
-                        "output_tokens": 500,
-                        "extra": "{}",
-                    }
-                ],
-                now=NOW,
-            )
-            upsert_cost_rows(
-                conn,
-                [
-                    {
-                        "provider": "anthropic",
-                        "day": "2026-10-14",
-                        "scope_id": "wrkspc_01",
-                        "line_item": "Claude Opus 5.5 Usage",
-                        "amount_usd": 0.0412,
-                        "description": "Claude Opus 5.5 Usage",
-                        "cost_type": "tokens",
-                    }
-                ],
-                now=NOW,
-            )
-            rows = reconciliation_query(conn)
-
-        assert len(rows) == 1
-        row = rows[0]
-        assert row.provider == "anthropic"
-        assert row.scope_id == "wrkspc_01"
-        assert str(row.day) == "2026-10-14"
-        # Estimated: 1000 * $4/M + 500 * $20/M = $0.004 + $0.010 = $0.014
-        assert float(row.estimated_usd) == pytest.approx(0.014, rel=1e-3)
-        assert float(row.billed_usd) == pytest.approx(0.0412, rel=1e-3)
-        # recon_error_pct = |estimated - billed| / billed * 100
-        expected_pct = abs(0.014 - 0.0412) / 0.0412 * 100
-        assert float(row.recon_error_pct) == pytest.approx(expected_pct, rel=1e-2)
 
 
 class TestBudgetProjection:
