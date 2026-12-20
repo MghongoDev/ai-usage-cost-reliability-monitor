@@ -5,7 +5,7 @@ October 2026, as the backtest will, and reads the rows through a separate
 connection. Any time the database fills in by itself shows up as today's date.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -34,6 +34,7 @@ RECORDED_TIMES = (
     ("raw_payload", "fetched_at"),
     ("collector_run", "started_at"),
     ("collector_run", "finished_at"),
+    ("probe_result", "probed_at"),
     ("alert_event", "first_fired_at"),
 )
 
@@ -134,3 +135,18 @@ def test_a_failed_fetch_records_the_cycles_time(
     with db.connect() as conn:
         row = conn.execute(text("SELECT success, started_at, finished_at FROM collector_run")).one()
     assert tuple(row) == (False, THEN, THEN)
+
+
+def test_the_spend_cap_counts_a_probe_sent_earlier_in_the_same_command(
+    db, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def wait(seconds: float) -> None:
+        clock.now += timedelta(seconds=10)
+
+    monkeypatch.setattr(cli, "_sleep", wait)
+    monkeypatch.setattr(cli.config.settings, "probe_daily_cap_usd", 0.0000001)
+
+    output = run("probe")
+
+    assert "anthropic: ok" in output
+    assert "openai: skipped (spend_cap" in output

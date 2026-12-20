@@ -139,6 +139,7 @@ def probe() -> None:
             ("openai", s.openai_base_url, s.openai_probe_key, s.openai_probe_model),
         )
         for provider, base_url, probe_key, model in jobs:
+            # Read per provider: the cap must count the probe sent just before.
             now = _utcnow()
             if not probe_schedule.is_due(conn, provider, now, s.probe_interval_minutes):
                 typer.echo(f"[probe] {provider}: not due (interval {s.probe_interval_minutes} min)")
@@ -159,6 +160,7 @@ def probe() -> None:
                 api_key=nonempty_or_default(probe_key),
                 model=model,
                 conn=conn,
+                clock=_utcnow,
             )
             result = runner.probe_once()
             typer.echo(
