@@ -37,6 +37,7 @@ RECORDED_TIMES = (
     ("collector_run", "finished_at"),
     ("probe_result", "probed_at"),
     ("alert_event", "first_fired_at"),
+    ("alert_event", "last_evaluated_at"),
 )
 
 
@@ -119,6 +120,17 @@ def test_a_cycle_run_in_october_records_only_october_times(db, clock: Clock) -> 
 
     assert recorded == {name: {THEN} for name in recorded}
     assert snapshots == {date(2026, 10, 20)}
+
+
+def test_collecting_again_moves_the_fetch_times_to_the_new_cycle(db, clock: Clock) -> None:
+    run("collect")
+    clock.now = THEN + timedelta(minutes=15)
+    run("collect")
+
+    with db.connect() as conn:
+        for table in ("usage_fact", "cost_fact", "key_inventory"):
+            latest = conn.execute(text(f"SELECT max(fetched_at) FROM {table}")).scalar_one()
+            assert latest == clock.now, table
 
 
 def test_a_failed_fetch_records_the_cycles_time(
