@@ -17,7 +17,7 @@ from monitor.rules.budget import budget_projection_rule
 from monitor.rules.engine import Finding
 
 PARAMS = {"threshold": 1.0, "min_days": 2}
-TABLES = "budget, cost_fact, alert_event"
+TABLES = "budget, cost_fact, alert_event, collector_run"
 
 
 def budget(conn: Connection, month: str, usd: float, scope: str = "wrkspc_01") -> None:
@@ -27,13 +27,19 @@ def budget(conn: Connection, month: str, usd: float, scope: str = "wrkspc_01") -
     )
 
 
-def bill(conn: Connection, day: str, usd: float, scope: str = "wrkspc_01") -> None:
+def bill(
+    conn: Connection,
+    day: str,
+    usd: float,
+    scope: str = "wrkspc_01",
+    provider: str = "anthropic",
+) -> None:
     conn.execute(
         text(
             "INSERT INTO cost_fact (provider, day, scope_id, line_item, amount_usd)"
-            " VALUES ('anthropic', :day, :scope, 'usage', :usd)"
+            " VALUES (:provider, :day, :scope, 'usage', :usd)"
         ),
-        {"day": day, "scope": scope, "usd": usd},
+        {"provider": provider, "day": day, "scope": scope, "usd": usd},
     )
 
 
@@ -103,6 +109,39 @@ def test_days_before_the_first_collected_bill_do_not_count_as_free(conn) -> None
     budget(conn, "2026-12", 300)
     for day in range(16, 20):
         bill(conn, f"2026-12-{day}", 10)
+
+    (finding,) = found(conn, at(20))
+    assert finding.amount == "$310.00 of $300.00"
+
+
+def test_each_provider_counts_from_its_own_first_bill(conn) -> None:
+    """Anthropic's earlier bills do not make OpenAI's missing days free."""
+    budget(conn, "2026-12", 300, scope="proj_01")
+    bill(conn, "2026-12-01", 10)
+    for day in range(16, 20):
+        bill(conn, f"2026-12-{day}", 10, scope="proj_01", provider="openai")
+
+    assert [f.subject for f in found(conn, at(20))] == ["proj_01"]
+
+
+def test_the_projection_holds_when_bills_stop_arriving(conn) -> None:
+    """A stalled collector must not look like a scope that stopped spending."""
+    budget(conn, "2026-12", 300)
+    for day in range(1, 11):
+        bill(conn, f"2026-12-{day:02}", 10)
+    for source, success, end in (
+        ("anthropic.cost", True, at(11)),
+        ("anthropic.cost", False, at(19)),
+        ("openai.cost", True, at(19)),
+    ):
+        conn.execute(
+            text(
+                "INSERT INTO collector_run (source, window_start, window_end, rows_written,"
+                " success, started_at, finished_at)"
+                " VALUES (:source, :end, :end, 1, :success, :end, :end)"
+            ),
+            {"source": source, "success": success, "end": end},
+        )
 
     (finding,) = found(conn, at(20))
     assert finding.amount == "$310.00 of $300.00"

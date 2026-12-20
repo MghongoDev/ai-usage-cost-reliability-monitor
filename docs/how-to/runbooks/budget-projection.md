@@ -9,7 +9,7 @@ keeps spending at this month's rate. The alert names the scope, the projected
 month-end spend, the budget, and what the provider has billed so far.
 
 The rule needs two days of bills, so it stays quiet on the 1st and 2nd of
-each month. Budgets are in `budgets.yaml`.
+each month, even if a scope has already passed its budget. Budgets are in `budgets.yaml`.
 
 ## Why it matters
 

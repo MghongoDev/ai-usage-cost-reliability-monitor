@@ -62,7 +62,7 @@ This rule takes no params.
 | Param | Default | Meaning |
 | --- | --- | --- |
 | threshold | 1.0 | The share of the budget that projected spend must pass. |
-| min_days | 2 | How many days of this month's bills the rule needs before it can fire. Days before the first collected bill do not count. |
+| min_days | 2 | How many days of this month's bills the rule needs before it can fire. Days before the provider's first collected bill do not count. |
 
 Budgets are in `budgets.yaml`. A scope with no budget is not checked.
 

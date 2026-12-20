@@ -4,10 +4,10 @@ Projects each scope's month-end spend from its bills so far and returns a
 finding when the projection passes the scope's budget. It reads billed cost,
 not the estimate, because the bill is what counts against a budget.
 
-The spend is spread over the time the collected bills cover: from the start
-of the month, or from the first bill the monitor holds when that is later, up
-to now. Counting by the clock and not by the calendar day keeps the
-projection from dropping at midnight, when a day begins with no bill.
+The spend is spread over the time the provider's collected bills cover. That
+runs from the start of the month, or the provider's first bill when later, to
+its last successful cost collection. So a new day with no bill yet, or a
+stalled collector, does not pass for a drop in spend.
 """
 
 from __future__ import annotations
@@ -40,6 +40,24 @@ JOIN (
 ORDER BY b.scope_id
 """
 
+# From when to when the monitor holds each provider's bills. With no recorded
+# run, the bills count as up to date.
+BILL_COVERAGE = """
+SELECT
+    c.provider,
+    min(c.day)::timestamp AT TIME ZONE 'UTC' AS first_bill,
+    coalesce(
+        (
+            SELECT max(r.window_end)
+            FROM collector_run r
+            WHERE r.source = c.provider || '.cost' AND r.success AND r.window_end <= :now
+        ),
+        :now
+    ) AS billed_until
+FROM cost_fact c
+GROUP BY c.provider
+"""
+
 
 def budget_projection_rule(
     conn: Connection, params: dict[str, Any], now: datetime
@@ -55,21 +73,20 @@ def budget_projection_rule(
     now = now.astimezone(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     month_end = (month_start + timedelta(days=32)).replace(day=1)
-    first_bill = conn.execute(text("SELECT min(day) FROM cost_fact")).scalar_one()
-    if first_bill is None:
-        return []
-    covered_from = max(
-        month_start, datetime(first_bill.year, first_bill.month, first_bill.day, tzinfo=UTC)
-    )
-    covered = now - covered_from
-    if covered < timedelta(days=min_days):
-        return []
+    coverage = {
+        row.provider: (max(month_start, row.first_bill.astimezone(UTC)), row.billed_until)
+        for row in conn.execute(text(BILL_COVERAGE), {"now": now})
+    }
 
     findings = []
     rows = conn.execute(
         text(MONTH_SPEND), {"month_start": month_start.date(), "month_end": month_end.date()}
     )
     for row in rows:
+        covered_from, covered_until = coverage[row.provider]
+        covered = covered_until - covered_from
+        if covered < timedelta(days=min_days):
+            continue
         spent, budget = float(row.spent_usd), float(row.budget_usd)
         projected = spent * ((month_end - month_start) / covered)
         if projected <= threshold * budget:

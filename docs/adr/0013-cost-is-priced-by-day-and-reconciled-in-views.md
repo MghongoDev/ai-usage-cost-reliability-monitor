@@ -28,7 +28,8 @@ be written a second time in the panels.
    scope's estimate beside its bill. The dashboards read both.
 2. **Usage takes the newest price in effect on its own day.** An older price
    needs no end date. `effective_to`, when set, is the first day the price no
-   longer applies. The probe spend cap picks prices the same way.
+   longer applies; after it, an older price with no end date applies again, as
+   after a temporary discount. The probe spend cap picks prices the same way.
 3. **Unpriced usage stays in view.** A model that lacks any of the four prices
    on the day has no estimate. Reconciliation counts its tokens beside the
    estimate that leaves them out.
@@ -42,10 +43,10 @@ be written a second time in the panels.
    a later entry for the scope replaces it. `load-budgets` makes the table
    match the file, and `make migrate` runs it.
 7. **The budget alert projects billed spend.** The bill is what counts against
-   a budget. The rule spreads it over the time the collected bills cover, so
-   the projection does not drop each midnight or read low in the month the
-   monitor is first run. It needs two days of bills, so it is quiet on the 1st
-   and 2nd of a month.
+   a budget. The rule spreads it over the time the provider's collected bills
+   cover. Midnight, a stalled collector or a first run in mid-month then do
+   not lower the projection. It needs two days of bills, so it is quiet on the
+   1st and 2nd of a month, even for a scope that has already passed its budget.
 
 ## Consequences
 
@@ -59,5 +60,6 @@ be written a second time in the panels.
 - The projection assumes the rest of the month costs what the month so far
   did. A quiet weekend at the start of a month makes it read low.
 - The budget table has no provider column, so a scope ID must be unique across
-  providers.
+  providers. Usage with no scope, such as Anthropic's default workspace, cannot
+  have a budget.
 - Changing a view's rules takes a migration.
