@@ -190,7 +190,7 @@
     {
       "id": 3,
       "title": "Reconciliation error by provider",
-      "description": "How far each day's estimate is from the bill, as a share of the bill. Anthropic's estimate runs about 1% low, because price_table has no separate rate for one-hour cache writes.",
+      "description": "How far each day's estimates are from the bills, scope by scope, as a share of the bills. Scopes with no estimate or no bill are left out; the table below lists them. Anthropic's estimate runs about 1% low, because price_table has no separate rate for one-hour cache writes.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -213,7 +213,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamp AT TIME ZONE 'UTC' AS \"time\", provider AS metric,\n  abs(coalesce(sum(estimated_usd), 0) - sum(billed_usd)) / nullif(sum(billed_usd), 0) * 100 AS error_pct\nFROM daily_reconciliation\nWHERE $__timeFilter(day::timestamp AT TIME ZONE 'UTC')\nGROUP BY day, provider\nORDER BY day, provider"
+          "rawSql": "SELECT day::timestamp AT TIME ZONE 'UTC' AS \"time\", provider AS metric,\n  sum(abs(estimated_usd - billed_usd)) / nullif(sum(billed_usd), 0) * 100 AS error_pct\nFROM daily_reconciliation\nWHERE estimated_usd IS NOT NULL AND billed_usd IS NOT NULL\n  AND $__timeFilter(day::timestamp AT TIME ZONE 'UTC')\nGROUP BY day, provider\nORDER BY day, provider"
         }
       ],
       "fieldConfig": {

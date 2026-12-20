@@ -296,23 +296,47 @@ def test_the_cost_panels_show_unpriced_usage(db, collected) -> None:
     assert (day["estimated"], day["billed"], day["unpriced_tokens"]) == (None, None, 75)
 
 
-def test_a_bill_without_an_estimate_raises_the_reconciliation_error(db, collected) -> None:
-    def openai_error() -> float:
-        (row,) = [
-            row
-            for row in rows(db, "Reconciliation error by provider")
-            if row["metric"] == "openai" and row["time"].day == 18
-        ]
-        return float(row["error_pct"])
+def openai_error(db) -> float:
+    """Friday 18 December's error on the chart; its OpenAI estimate matches the bill."""
+    (row,) = [
+        row
+        for row in rows(db, "Reconciliation error by provider")
+        if row["metric"] == "openai" and row["time"].day == 18
+    ]
+    return float(row["error_pct"])
 
-    assert openai_error() < 0.01
+
+def test_a_bill_without_an_estimate_shows_in_the_table_not_as_a_zero_estimate(
+    db, collected
+) -> None:
     add_bill(db, "2026-12-18")
 
-    assert openai_error() > 99
+    assert openai_error(db) < 0.01
     (day,) = [
         row for row in rows(db, "Reconciliation by scope and day") if row["scope"] == "(no scope)"
     ]
     assert (day["estimated"], day["billed"]) == (None, 1000)
+
+
+def test_opposite_errors_do_not_cancel_on_the_chart(db, collected) -> None:
+    """Moving half of one project's bill to another leaves the total as it was."""
+    assert openai_error(db) < 0.01
+    with db.begin() as conn:
+        half = conn.execute(
+            text(
+                "UPDATE cost_fact SET amount_usd = amount_usd / 2 WHERE provider = 'openai'"
+                " AND scope_id = 'proj_01' AND day = '2026-12-18' RETURNING amount_usd"
+            )
+        ).scalars()
+        conn.execute(
+            text(
+                "INSERT INTO cost_fact (provider, day, scope_id, line_item, amount_usd)"
+                " VALUES ('openai', '2026-12-18', 'proj_02', 'moved', :usd)"
+            ),
+            {"usd": sum(half)},
+        )
+
+    assert openai_error(db) > 10
 
 
 def test_an_alert_link_opens_the_overview_dashboard() -> None:
