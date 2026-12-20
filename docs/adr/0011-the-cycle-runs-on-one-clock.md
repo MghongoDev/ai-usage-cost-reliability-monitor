@@ -6,14 +6,14 @@ Issue: #62
 
 ## Context
 
-The backtest (#46) replays October 2026 and measures how long each incident
-takes to alert. The rules already take the current time from the command that
-runs them. Many of the rows they read did not: collector runs, key inventory
+The backtest (#46) runs cycles through October 2026 and measures how long each incident
+takes to alert. The rules in `rules.yaml` already take the current time from the
+command that runs them. Many of the rows they read did not: collector runs, key inventory
 snapshots, raw payloads and fetch times used the database's `now()` or
 `CURRENT_DATE`. The budget projection divided by the database's day of the
 month, and the probe runner read the system clock.
 
-In a replay, a collector run from October was stamped with today's date, so
+In a backtest, a collector run from October was stamped with today's date, so
 the staleness rule never fired. A key first collected in October was not new
 until today.
 
@@ -37,12 +37,16 @@ until today.
 ## Consequences
 
 - A test or the backtest sets one function to run a cycle at any time. The
-  simulator takes its own clock (ADR-0010), and a replay must set both.
+  simulator takes its own clock (ADR-0010), and a backtest must set both.
+- A backtest needs an empty database. The probe schedule and the staleness rule
+  read the latest row, so rows from a later date make probes "not due" and keep
+  the staleness alert quiet.
 - `collector_run.started_at` and `finished_at` hold the same time, as they did
   before, so they do not show how long a fetch took.
 - Cost estimates and reconciliation still choose prices by the database's
   date. #44 changes them to the price on the day of the usage.
-- `sloe_metric.captured_at` still uses the database's time. Nothing in the
-  cycle writes that table yet; #45 does.
+- `sloe_metric.captured_at` still uses the database's time. The
+  unfinished `slo_burn_rule` reads the system clock. No cycle runs either yet;
+  #45 changes both when it adds them.
 - The columns keep their `now()` defaults, so an insert that bypasses
   `monitor.db.upsert` still gets today's date.
