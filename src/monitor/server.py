@@ -282,7 +282,7 @@ class MonitorAPI:
 
     def _usage_rows(self, conn: Any, provider: str) -> int:
         statement = text("SELECT count(*) FROM usage_fact WHERE provider = :provider")
-        return int(conn.execute(statement, {"provider": provider}).scalar_one())
+        return count_rows(conn, statement, {"provider": provider})
 
     def _uptime(self) -> float:
         return time.monotonic() - self._started_at
