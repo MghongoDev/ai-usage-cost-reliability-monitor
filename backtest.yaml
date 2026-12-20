@@ -37,3 +37,12 @@ expected_on_clean_data:
     reason: The simulator lists Anthropic keys 5 to 8 but its baseline never uses them.
     keys:
       anthropic: [apikey_05, apikey_06, apikey_07, apikey_08]
+
+# Incidents the rules do not catch, with the rule that would. A miss not listed
+# here fails the backtest. Issue #46 expected the cache-hit collapse to be
+# missed; the tuning run on seed 42 confirmed it on 2026-12-21.
+known_misses:
+  cache_hit_collapse: >-
+    a cache rule that alerts when a provider's share of cached input tokens
+    falls far below its usual share; total tokens do not change, so
+    usage.anomaly cannot see it
