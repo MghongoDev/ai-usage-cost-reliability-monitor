@@ -286,6 +286,11 @@ class TestDatasets:
         assert body["dataset"] == "cost"
         assert len(body["rows"]) == 2
 
+    def test_cost_returns_every_day_when_since_is_left_out(
+        self, api: MonitorAPI, seeded: None
+    ) -> None:
+        assert len(_client(api).get("/cost").json()["rows"]) == 2
+
     def test_inventory_rows(self, api: MonitorAPI, seeded: None) -> None:
         response = _client(api).get("/inventory")
         assert response.status_code == 200

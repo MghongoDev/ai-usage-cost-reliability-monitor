@@ -165,7 +165,7 @@ class MonitorAPI:
                     SELECT provider, day, scope_id, line_item,
                            amount_usd, description, cost_type
                     FROM cost_fact
-                    WHERE day >= :since
+                    WHERE CAST(:since AS date) IS NULL OR day >= CAST(:since AS date)
                     ORDER BY day DESC, provider, scope_id
                     LIMIT :limit
                     """
