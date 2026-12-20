@@ -134,6 +134,14 @@ def test_every_service_reports_when_it_is_ready(service: str) -> None:
     assert SERVICES[service]["healthcheck"]["test"]
 
 
+@pytest.mark.parametrize("service", sorted(SERVICES))
+def test_a_service_is_published_on_this_machine_only(service: str) -> None:
+    """The database password is well known, and the simulator accepts any key (#48)."""
+    (mapping,) = SERVICES[service]["ports"]
+
+    assert mapping.startswith("127.0.0.1:")
+
+
 def test_the_simulator_says_it_is_up() -> None:
     answer = TestClient(create_app(scenarios=[])).get("/health")
 
