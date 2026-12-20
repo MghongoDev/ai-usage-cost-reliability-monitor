@@ -15,7 +15,7 @@ behaviors, so the system runs from a fresh clone.
 ```bash
 make install     # uv sync
 make up          # Postgres via docker compose
-make migrate     # alembic upgrade head, then load model prices
+make migrate     # alembic upgrade head, load model prices, set Grafana's password
 ```
 
 Then run the loop end to end:
@@ -62,6 +62,9 @@ for a working example.
   ([scenarios reference](docs/reference/scenarios.md),
   [ADR-0010](docs/adr/0010-scenario-windows-and-effects.md)).
 - `migrations/` — Alembic migrations for the database schema.
+- `grafana/` — the Grafana data source and dashboards
+  ([guide](grafana/README.md),
+  [ADR-0012](docs/adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
 - `rules.yaml` — the rules the `rules` command evaluates, each with its
   lifecycle settings and runbook ([ADR-0003](docs/adr/0003-alert-lifecycle.md)).
 - `docs/` — this documentation set (tutorials, how-to guides, reference, explanation).
@@ -69,8 +72,8 @@ for a working example.
 - `GLOSSARY.md` — domain vocabulary.
 
 The GitHub Actions scheduler runs `collect`, `probe`, `rules` and `prune-raw`
-on a cron. A separate free Render service hosts Grafana and reads the control
-plane. The scheduler also pings a dead-man's switch when a cycle completes
+on a cron. Grafana reads Postgres directly, as a role that cannot write; Compose
+runs it locally, and a free Render service will host it (#49). The scheduler also pings a dead-man's switch when a cycle completes
 without error.
 
 ## Configuration
@@ -81,6 +84,7 @@ Copy `.env.example` to `.env` and edit the values. The fields that matter most:
 | --- | --- | --- |
 | `DATABASE_URL` | Postgres connection string | `postgresql://monitor:***@localhost:55432/monitor` |
 | `ANTHROPIC_ADMIN_KEY` / `OPENAI_ADMIN_KEY` | Admin keys; the simulator ignores them | empty |
+| `GRAFANA_DB_PASSWORD` | Password of Grafana's read-only database role; a database that is not local needs one | empty |
 | `SLACK_WEBHOOK_URL` | Where alerts are posted; empty means the console sink | empty |
 | `HEALTHCHECKS_PING_URL` | Dead-man's switch URL (unused). The scheduler's notify job pings healthchecks via the repository secret `HEALTHCHECKS_IO_URL`. | empty |
 | `SEED` | Simulator seed for reproducible data | `42` |

@@ -17,11 +17,13 @@ wiring points.
 ## Network
 
 - The control plane binds to `127.0.0.1` by default and is meant to be
-  read only by Grafana and the weekly report locally.
+  read only by clients on the same machine.
 - The GitHub Actions jobs run on `ubuntu-latest` and reach the database on
   a service container named `postgres` on port 5432.
-- Grafana is read-only for anonymous users and is served by a free Render
-  service.
+- Grafana lets anyone who can open it view the dashboards, and nobody log in.
+  Compose binds it to `127.0.0.1`. It reads the database as a role that cannot
+  write or read `raw_payload`
+  ([ADR-0012](../adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
 
 ## Data
 

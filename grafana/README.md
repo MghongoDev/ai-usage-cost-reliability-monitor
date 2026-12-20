@@ -1,20 +1,50 @@
-# Grafana provisioning: dashboards and data sources.
+# Grafana dashboards
 
-Dashboards are provisioned from JSON files in git so dashboard changes are
-reviewable in pull requests. The Grafana instance serves anonymous read-only
-access, shown as a free-tier web service.
+Grafana loads everything here when it starts, so dashboard changes go through
+a pull request. It reads Postgres directly, as a role that cannot write
+([ADR-0012](../docs/adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
 
-Structure:
-- dashboards/: dashboard JSON files, one per dashboard
-- datasources.yml: data source configuration (Postgres + simulator)
+```bash
+make up        # starts Grafana with Postgres and the simulator
+make migrate   # creates Grafana's role and sets its password
+make collect   # gives the panels data to show
+```
 
-This directory is mounted into the Grafana container at /etc/grafana/provisioning/.
+Open <http://localhost:3000/d/overview>. Nobody needs to log in, and nobody can
+edit a dashboard in the browser.
 
-Dashboards:
-- overview: total usage, cost, and provider availability across both vendors
-- cost: per-scope and per-key monthly cost, reconciliation
-- usage: per-key usage over time
-- availability: probe-based availability and SLO burn
+## Files
 
-All dashboards are provisioned from this directory, so dashboard changes are
-explicitly reviewed and committed.
+- `provisioning/datasources/postgres.yml`: the database connection. Compose
+  supplies the host, database name and password.
+- `provisioning/dashboards/files.yml`: tells Grafana to load `dashboards/`.
+- `dashboards/overview.json`: the overview dashboard.
+
+## The overview dashboard
+
+| Panel | Shows |
+| --- | --- |
+| Billed spend by provider | Daily bills, in UTC days |
+| Billed spend by scope | Bills per workspace or project |
+| Tokens by provider | Tokens over time |
+| Tokens by scope | Tokens per workspace or project |
+| Tokens by key | Tokens per API key, with the key's latest name |
+| Models without a price | Models in use that cost estimates leave out; empty when every model has a price |
+
+Alert notices link to this dashboard through `DASHBOARD_URL`, so keep its `uid`
+as `overview`.
+
+## Change a panel
+
+Edit the JSON file and restart Grafana with `docker compose restart grafana`.
+`tests/test_grafana_dashboards.py` runs every panel's SQL as Grafana's role
+after a collect. Add a new panel's title there.
+
+## If a panel shows an error
+
+- `password authentication failed`: run `make migrate`. If you set
+  `GRAFANA_DB_PASSWORD` in `.env`, run `docker compose up -d grafana` too, so
+  Grafana uses the same value.
+- `permission denied for table`: the role cannot read that table. Only
+  `raw_payload` is blocked on purpose.
+- `No data`: run `make collect`, or choose a longer time range.

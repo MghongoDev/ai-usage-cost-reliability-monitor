@@ -10,7 +10,7 @@ the collectors' requests to the providers.
 GitHub Actions is the scheduler and CI runner. A cron workflow runs every
 15 minutes and executes `collect`, `probe`, and `rules` as separate jobs,
 each against a service container running PostgreSQL. A separate free Render
-service runs Grafana and reads the control plane.
+service runs Grafana against the database.
 
 The extra cost is the database and network hops per cycle.
 
@@ -113,6 +113,14 @@ Each command reads the time from one function and passes it to everything it
 writes and compares. The backtest can then run a cycle at a past time and get
 the rows and alerts that cycle would have produced.
 
+## ADR 0012: Grafana reads Postgres as a read-only role
+
+- Source: `docs/adr/0012-grafana-reads-postgres-as-a-read-only-role.md`
+
+Panels query the database with SQL, as a role that can read every table except
+`raw_payload` and write none. The migration creates the role, and a separate
+command sets its password from the environment.
+
 ## Index
 
 | ADR | Decision |
@@ -128,8 +136,9 @@ the rows and alerts that cycle would have produced.
 | 0009 | Monitor self-check alerts |
 | 0010 | How the simulator applies scenarios |
 | 0011 | The cycle runs on one clock |
+| 0012 | Grafana reads Postgres as a read-only role |
 
 ## Related
 
 - The README describes the components at a glance.
-- The control-plane reference documents the HTTP API Grafana reads.
+- The control-plane reference documents the HTTP API.

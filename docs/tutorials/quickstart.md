@@ -78,7 +78,8 @@ A healthy call returns `{"status": "ok", "database": "reachable"}`.
 
 - `GET /usage`, `GET /cost`, `GET /probes` return the collected rows.
 - `GET /alerts?state=firing` returns the alerts raised in the current cycle.
-- `GET /metrics` returns the Prometheus digest Grafana reads.
+- `GET /metrics` returns the Prometheus digest.
+- <http://localhost:3000/d/overview> shows spend and usage in Grafana.
 
 See [First collection cycle](first-collection-cycle.md) for a single cycle
 from start to finish.

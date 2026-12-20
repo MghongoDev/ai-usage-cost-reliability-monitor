@@ -185,8 +185,8 @@ do. Do not call it a playbook.
 
 **Control plane**
 The HTTP API that serves collected data, probes, and metrics. It is a
-separate process from the collectors and is what Grafana and the weekly report
-read. Do not call it the UI or an endpoint.
+separate process from the collectors. Grafana reads Postgres instead. Do not
+call it the UI or an endpoint.
 
 **Digest**
 The Prometheus text emitted at GET /metrics. Do not call it a metrics page or
