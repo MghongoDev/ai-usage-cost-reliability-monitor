@@ -6,6 +6,7 @@ Commands:
 - rules      Evaluate the rules in rules.yaml and send alert notices (#39, ADR-0003).
 - prune-raw  Delete raw payloads older than the retention period (#36, ADR-0004).
 - seed-prices Load the researched prices into price_table (#37, ADR-0005).
+- load-budgets Load the monthly budgets in budgets.yaml (#44, ADR-0013).
 - set-grafana-password Set the password Grafana's read-only role logs in with (#43, ADR-0012).
 - run        Run the monitor's HTTP API (planned: separate phase).
 - backfill   Seed historical usage (planned: separate phase).
@@ -29,6 +30,7 @@ from sqlalchemy import Engine, create_engine, make_url
 from sqlalchemy.engine import Connection as SAConnection
 
 import monitor.config as config
+from monitor.budgets import load_budgets
 from monitor.collectors import anthropic, openai
 from monitor.collectors.base import UsageSource
 from monitor.collectors.cost import seed_price_table
@@ -36,6 +38,7 @@ from monitor.db.upsert import (
     log_unknown_fields,
     prune_raw_payloads,
     record_collector_run,
+    replace_budgets,
     run_collection,
     run_cost_collection,
     upsert_key_inventory_rows,
@@ -91,7 +94,9 @@ def collect(
         case_sensitive=False,
         help="Provider to collect: anthropic, openai, or all.",
     ),
-    days: int = typer.Option(2, "--days", "-d", help="Collect the trailing N days (2 = 48 hours)."),
+    days: int = typer.Option(
+        2, "--days", "-d", help="Collect today and the N days before it, in UTC."
+    ),
 ) -> None:
     """Fetch usage and inventory from the providers into the data store."""
     now = _utcnow()
@@ -117,7 +122,10 @@ def _collect_provider(conn: SAConnection, provider: str, days: int, now: datetim
             base_url=config.settings.openai_base_url,
             admin_key=nonempty_or_default(config.settings.openai_admin_key),
         )
-    window = ((now - timedelta(days=days)).isoformat(), now.isoformat())
+    # Start at midnight UTC: a bill covers a whole day, so a day fetched in part
+    # would look under-estimated in reconciliation (#44, ADR-0013).
+    today = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    window = ((today - timedelta(days=days)).isoformat(), now.isoformat())
     rows = run_collection(conn, source, window, now=now)
     cost_rows = run_cost_collection(conn, source, window, now=now)
     key_rows = upsert_key_inventory_rows(conn, source.list_keys(), now=now)
@@ -259,6 +267,23 @@ def seed_prices() -> None:
     with _database_engine().begin() as conn:
         count = upsert_price_rows(conn, seed_price_table())
     typer.echo(f"[seed-prices] loaded {count} price rows")
+
+
+@app.command("load-budgets")
+def load_budgets_command(
+    budgets_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--budgets-file",
+            help="Budgets to load. Defaults to the BUDGETS_FILE setting (budgets.yaml).",
+        ),
+    ] = None,
+) -> None:
+    """Make the stored budgets match the budgets file. Safe to run again."""
+    budgets = load_budgets(budgets_file or Path(config.settings.budgets_file))
+    with _database_engine().begin() as conn:
+        replace_budgets(conn, budgets)
+    typer.echo(f"[load-budgets] loaded {len(budgets)} budgets")
 
 
 @app.command("set-grafana-password")

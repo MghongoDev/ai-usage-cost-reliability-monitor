@@ -30,8 +30,8 @@ model can change the price per token several times over.
   has been known for `window` (24 hours).
 - If the key is not expected, revoke it in the provider console.
 - If a new model is expected but has no price, add it to `seed_price_table`
-  in `src/monitor/collectors/cost.py` and run `monitor seed-prices`, so cost
-  estimates include it.
+  in `src/monitor/collectors/cost.py`, starting no later than the day the model
+  was first used, and run `monitor seed-prices`, so cost estimates include it.
 
 ## If it fires too often
 

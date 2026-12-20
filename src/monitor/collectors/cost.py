@@ -1,50 +1,11 @@
-"""Cost estimation: usage times price, with unpriced models visible.
+"""The researched prices `seed-prices` loads into price_table (#37, #44, ADR-0005, ADR-0013).
 
-Prices are data (in the price_table), not code. The seed_price_table function
-loads the researched pricing from docs/api-notes-anthropic.md and
-docs/api-notes-openai.md. Estimated cost = usage_tokens * (usd_per_million /
-1_000_000). A model with no price row returns None (unpriced), never 0.
+They come from docs/api-notes-anthropic.md and docs/api-notes-openai.md. The
+daily_cost view prices usage with them; a model with no price is unpriced,
+never free.
 """
 
 from typing import Any
-
-
-def estimate_cost(usage: dict[str, Any], prices: dict[str, dict[str, float]]) -> float | None:
-    """Estimate cost for one usage row. Returns None if any token class is unpriced.
-
-    prices is {model: {token_class: usd_per_million}} using the price_table's
-    token_class names (input_uncached, input_cached, cache_creation, output).
-    """
-    model = usage["model"]
-    if model not in prices:
-        return None
-    model_prices = prices[model]
-    total = 0.0
-    for price_class, usage_field in (
-        ("input_uncached", "input_uncached"),
-        ("input_cached", "input_cached"),
-        ("cache_creation", "cache_creation"),
-        ("output", "output_tokens"),
-    ):
-        tokens = usage.get(usage_field, 0)
-        if tokens == 0:
-            continue
-        if price_class not in model_prices:
-            return None
-        total += tokens * (model_prices[price_class] / 1_000_000)
-    return total
-
-
-def load_prices(rows: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
-    """Index price rows by model then token_class."""
-    prices: dict[str, dict[str, float]] = {}
-    for row in rows:
-        model = row["model"]
-        token_class = row["token_class"]
-        if model not in prices:
-            prices[model] = {}
-        prices[model][token_class] = row["usd_per_million"]
-    return prices
 
 
 def seed_price_table() -> list[dict[str, Any]]:

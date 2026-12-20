@@ -165,8 +165,10 @@ def test_run_collection_labels_rows_with_the_source_provider(db) -> None:
     assert payload.endpoint == "/v1/organization/usage/completions"
 
 
-def test_collect_defaults_to_a_48_hour_window(db, monkeypatch: pytest.MonkeyPatch) -> None:
-    from datetime import datetime
+def test_collect_covers_today_and_the_two_whole_days_before(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bill covers a whole UTC day, so the usage fetched must too (#44)."""
 
     created: list[FakeSource] = []
 
@@ -176,13 +178,14 @@ def test_collect_defaults_to_a_48_hour_window(db, monkeypatch: pytest.MonkeyPatc
         return source
 
     monkeypatch.setattr(cli.anthropic, "AnthropicUsageSource", source_factory)
+    monkeypatch.setattr(cli, "_utcnow", lambda: datetime(2026, 12, 20, 16, 40, tzinfo=UTC))
 
     result = CliRunner().invoke(cli.app, ["collect", "--provider", "anthropic"])
 
     assert result.exit_code == 0, result.output
     start, end = created[0].windows[0][0]
-    span = datetime.fromisoformat(str(end)) - datetime.fromisoformat(str(start))
-    assert span.total_seconds() == 48 * 3600
+    assert start == "2026-12-18T00:00:00+00:00"
+    assert end == "2026-12-20T16:40:00+00:00"
 
 
 def test_backfill_windows_do_not_overlap(db, monkeypatch: pytest.MonkeyPatch) -> None:

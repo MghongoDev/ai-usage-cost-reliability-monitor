@@ -65,7 +65,7 @@ class AnthropicUsageSource:
                 "ending_at": rfc3339(chunk_end),
                 "bucket_width": bucket_width,
                 "limit": ANTHROPIC_USAGE_LIMITS[bucket_width],
-                "group_by": ["api_key_id", "model"],
+                "group_by": ["workspace_id", "api_key_id", "model"],
             }
             for page_params, body in self.client.get_pages(self.usage_endpoint, params):
                 self.raw_pages.append(RawPage(self.usage_endpoint, page_params, body))
@@ -86,7 +86,7 @@ class AnthropicUsageSource:
                 "ending_at": rfc3339(chunk_end),
                 "bucket_width": "1d",
                 "limit": ANTHROPIC_COST_LIMITS["1d"],
-                "group_by": ["description"],
+                "group_by": ["workspace_id", "description"],
             }
             for page_params, body in self.client.get_pages(self.cost_endpoint, params):
                 self.raw_pages.append(RawPage(self.cost_endpoint, page_params, body))

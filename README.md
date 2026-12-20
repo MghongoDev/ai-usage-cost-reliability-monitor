@@ -56,7 +56,9 @@ for a working example.
   The self-check alerts for stale collectors and the probe spend cap follow
   [ADR-0009](docs/adr/0009-monitor-self-check-alerts.md). Every command in a
   cycle takes the time from one clock, so a cycle can run at a past time
-  ([ADR-0011](docs/adr/0011-the-cycle-runs-on-one-clock.md)).
+  ([ADR-0011](docs/adr/0011-the-cycle-runs-on-one-clock.md)). Estimated cost,
+  reconciliation and budget alerts follow
+  [ADR-0013](docs/adr/0013-cost-is-priced-by-day-and-reconciled-in-views.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `scenarios.yaml` — the incidents the simulator injects
   ([scenarios reference](docs/reference/scenarios.md),
@@ -67,6 +69,7 @@ for a working example.
   [ADR-0012](docs/adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
 - `rules.yaml` — the rules the `rules` command evaluates, each with its
   lifecycle settings and runbook ([ADR-0003](docs/adr/0003-alert-lifecycle.md)).
+- `budgets.yaml` — each scope's monthly budget in USD. `make migrate` loads it.
 - `docs/` — this documentation set (tutorials, how-to guides, reference, explanation).
   Alert runbooks are how-to guides, in `docs/how-to/runbooks/`.
 - `GLOSSARY.md` — domain vocabulary.

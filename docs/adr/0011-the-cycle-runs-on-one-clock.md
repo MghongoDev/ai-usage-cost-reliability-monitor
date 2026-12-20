@@ -43,8 +43,8 @@ until today.
   the staleness alert quiet.
 - `collector_run.started_at` and `finished_at` hold the same time, as they did
   before, so they do not show how long a fetch took.
-- Cost estimates and reconciliation still choose prices by the database's
-  date. #44 changes them to the price on the day of the usage.
+- Cost estimates and reconciliation read no clock. They use the price on the
+  day of the usage (ADR-0013).
 - `sloe_metric.captured_at` still uses the database's time. The
   unfinished `slo_burn_rule` reads the system clock. No cycle runs either yet;
   #45 changes both when it adds them.

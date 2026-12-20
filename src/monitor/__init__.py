@@ -54,7 +54,6 @@ from monitor.rules import (
     robust_z_rule,
     slo_burn_rule,
 )
-from monitor.rules.alert import evaluate_budget_projection_rule
 from monitor.simulator import (
     anthropic as simulator_anthropic,
 )
@@ -102,7 +101,6 @@ __all__ = [
     "robust_z_rule",
     "governance_naming",
     "slo_burn_rule",
-    "evaluate_budget_projection_rule",
     "STATE_PENDING",
     "STATE_FIRING",
     "STATE_RESOLVED",

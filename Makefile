@@ -22,6 +22,7 @@ down:
 migrate:
 	uv run alembic upgrade head
 	uv run monitor seed-prices
+	uv run monitor load-budgets
 	uv run monitor set-grafana-password
 
 backfill:

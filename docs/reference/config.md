@@ -23,6 +23,7 @@ The monitor reads its settings from the environment, in
 | PROBE_JITTER_SECONDS | 30 | The longest random wait before each probe. |
 | SLACK_WEBHOOK_URL | (empty) | Slack incoming webhook for alert notices. Empty means notices go to the console. |
 | RULES_FILE | `rules.yaml` | The rules the `rules` command evaluates. |
+| BUDGETS_FILE | `budgets.yaml` | The monthly budgets `load-budgets` stores (ADR-0013). |
 | DASHBOARD_URL | `http://localhost:3000/d/overview` | Dashboard link in every alert notice. |
 | RUNBOOK_BASE_URL | the repository's `docs/how-to/runbooks/` on GitHub | Prefix for each rule's runbook link. |
 | HEALTHCHECKS_PING_URL | (empty) | Dead-man's switch ping URL. Defined but not yet wired to a sink. |
@@ -50,6 +51,7 @@ The monitor reads its settings from the environment, in
   `SLACK_WEBHOOK_URL` is set, otherwise to the console. Every notice carries
   `DASHBOARD_URL` and the rule's runbook under `RUNBOOK_BASE_URL`.
 - `HEALTHCHECKS_PING_URL` is configured but not yet read by monitor code.
+- The `load-budgets` command reads `BUDGETS_FILE`.
 - The `prune-raw` command reads `RAW_PAYLOAD_RETENTION_DAYS`.
 
 ## Related

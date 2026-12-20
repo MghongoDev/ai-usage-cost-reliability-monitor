@@ -1,0 +1,28 @@
+# Monthly budgets in USD, one scope (workspace or project) per entry (issue #44,
+# ADR-0013). `make migrate` loads them; `monitor load-budgets` loads them alone.
+#
+# An amount applies from its month on, until a later entry for the same scope
+# replaces it. To change a budget, add an entry: the old one keeps past months
+# as they were.
+#
+# These are the simulator's scopes. Each spends about $0.20 to $0.45 a month.
+
+budgets:
+  - scope_id: wrkspc_01
+    from: 2026-10
+    amount_usd: 1.00
+  - scope_id: wrkspc_02
+    from: 2026-10
+    amount_usd: 1.00
+  - scope_id: wrkspc_03
+    from: 2026-10
+    amount_usd: 1.00
+  - scope_id: proj_01
+    from: 2026-10
+    amount_usd: 1.00
+  - scope_id: proj_02
+    from: 2026-10
+    amount_usd: 1.00
+  - scope_id: proj_03
+    from: 2026-10
+    amount_usd: 1.00

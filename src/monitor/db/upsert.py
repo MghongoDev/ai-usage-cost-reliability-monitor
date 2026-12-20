@@ -9,17 +9,21 @@ retention period (ADR-0004).
 Every function that stamps rows with a time takes it as `now`, the cycle time,
 so a cycle can run at a past time (#62, ADR-0011).
 
-Issues: #35, #36, #54, #62. The source supplies its own provider and endpoint labels, so
+replace_budgets makes the budget table match budgets.yaml (ADR-0013).
+
+Issues: #35, #36, #44, #54, #62. The source supplies its own provider and endpoint labels, so
 a run is never attributed to a different provider.
 """
 
 import logging
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from sqlalchemy import Connection, text
 
+from monitor.budgets import Budget
 from monitor.collectors.base import UsageSource
 
 logger = logging.getLogger(__name__)
@@ -223,147 +227,6 @@ def upsert_cost_rows(conn: Connection, rows: list[dict[str, Any]], *, now: datet
     return len(rows)
 
 
-def estimated_cost_query(conn: Connection) -> Any:
-    """Estimated cost per hour/key/model from usage times price.
-
-    Models with no price row show cost as NULL (unpriced), never zero.
-    """
-    stmt = text(
-        """
-        SELECT
-            u.provider,
-            u.bucket_start,
-            u.api_key_id,
-            u.model,
-            u.input_uncached,
-            u.input_cached,
-            u.cache_creation,
-            u.output_tokens,
-            CASE
-                WHEN p.input_uncached IS NULL OR p.input_cached IS NULL
-                     OR p.cache_creation IS NULL OR p.output IS NULL
-                THEN NULL
-                ELSE (
-                    u.input_uncached * p.input_uncached / 1000000.0
-                    + u.input_cached * p.input_cached / 1000000.0
-                    + u.cache_creation * p.cache_creation / 1000000.0
-                    + u.output_tokens * p.output / 1000000.0
-                )
-            END AS estimated_cost_usd,
-            CASE
-                WHEN p.input_uncached IS NULL OR p.input_cached IS NULL
-                     OR p.cache_creation IS NULL OR p.output IS NULL
-                THEN TRUE
-                ELSE FALSE
-            END AS unpriced
-        FROM usage_fact u
-        LEFT JOIN (
-            SELECT provider, model,
-                MAX(CASE WHEN token_class = 'input_uncached'
-                    THEN usd_per_million END) AS input_uncached,
-                MAX(CASE WHEN token_class = 'input_cached'
-                    THEN usd_per_million END) AS input_cached,
-                MAX(CASE WHEN token_class = 'cache_creation'
-                    THEN usd_per_million END) AS cache_creation,
-                MAX(CASE WHEN token_class = 'output'
-                    THEN usd_per_million END) AS output
-            FROM price_table
-            WHERE effective_from <= CURRENT_DATE
-              AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
-            GROUP BY provider, model
-        ) p ON p.model = u.model AND p.provider = u.provider
-        ORDER BY u.bucket_start DESC, u.provider, u.api_key_id
-        """
-    )
-    return conn.execute(stmt).fetchall()
-
-
-def reconciliation_query(conn: Connection) -> Any:
-    """Estimated vs billed cost per scope per day, with recon_error_pct."""
-    stmt = text(
-        """
-        SELECT
-            e.provider,
-            e.scope_id,
-            e.day,
-            e.estimated_usd,
-            b.billed_usd,
-            CASE
-                WHEN b.billed_usd IS NULL OR b.billed_usd = 0 THEN NULL
-                ELSE ABS(e.estimated_usd - b.billed_usd) / b.billed_usd * 100
-            END AS recon_error_pct
-        FROM (
-            SELECT u.provider, u.scope_id, u.bucket_start::date AS day,
-                SUM(
-                    u.input_uncached * p.input_uncached / 1000000.0
-                    + u.input_cached * p.input_cached / 1000000.0
-                    + u.cache_creation * p.cache_creation / 1000000.0
-                    + u.output_tokens * p.output / 1000000.0
-                ) AS estimated_usd
-            FROM usage_fact u
-            LEFT JOIN (
-                SELECT provider, model,
-                    MAX(CASE WHEN token_class = 'input_uncached'
-                        THEN usd_per_million END) AS input_uncached,
-                    MAX(CASE WHEN token_class = 'input_cached'
-                        THEN usd_per_million END) AS input_cached,
-                    MAX(CASE WHEN token_class = 'cache_creation'
-                        THEN usd_per_million END) AS cache_creation,
-                    MAX(CASE WHEN token_class = 'output'
-                        THEN usd_per_million END) AS output
-                FROM price_table
-                WHERE effective_from <= CURRENT_DATE
-                  AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
-                GROUP BY provider, model
-            ) p ON p.model = u.model AND p.provider = u.provider
-            WHERE p.input_uncached IS NOT NULL
-            GROUP BY u.provider, u.scope_id, u.bucket_start::date
-        ) e
-        FULL OUTER JOIN (
-            SELECT provider, scope_id, day, SUM(amount_usd) AS billed_usd
-            FROM cost_fact
-            GROUP BY provider, scope_id, day
-        ) b ON b.provider = e.provider AND b.scope_id = e.scope_id AND b.day = e.day
-        ORDER BY e.day, e.provider, e.scope_id
-        """
-    )
-    return conn.execute(stmt).fetchall()
-
-
-def budget_projection_query(conn: Connection, month: str, *, now: datetime) -> Any:
-    """Month-to-date, projected month-end, and percent of budget per scope.
-
-    The projection spreads the spend so far over the days up to the UTC date of *now*.
-    """
-    stmt = text(
-        """
-        SELECT
-            b.scope_id,
-            b.month,
-            b.amount_usd AS budget_usd,
-            COALESCE(SUM(c.amount_usd), 0) AS mtd_usd,
-            COALESCE(SUM(c.amount_usd), 0) / :day_of_month
-                * EXTRACT(DAY FROM (
-                    DATE_TRUNC('month', b.month::date)
-                    + INTERVAL '1 month' - INTERVAL '1 day'
-                )) AS projected_usd,
-            CASE
-                WHEN b.amount_usd = 0 THEN NULL
-                ELSE COALESCE(SUM(c.amount_usd), 0) / b.amount_usd * 100
-            END AS pct_of_budget
-        FROM budget b
-        LEFT JOIN cost_fact c ON c.scope_id = b.scope_id
-            AND c.day >= DATE_TRUNC('month', b.month::date)
-            AND c.day < DATE_TRUNC('month', b.month::date) + INTERVAL '1 month'
-        WHERE b.month = :month
-        GROUP BY b.scope_id, b.month, b.amount_usd
-        ORDER BY b.scope_id
-        """
-    )
-    day_of_month = now.astimezone(UTC).day
-    return conn.execute(stmt, {"month": month, "day_of_month": day_of_month}).fetchall()
-
-
 def upsert_price_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
     """Insert price rows, or update the price of rows already present. Returns the count."""
     for row in rows:
@@ -383,20 +246,17 @@ def upsert_price_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
     return len(rows)
 
 
-def upsert_budget_rows(conn: Connection, rows: list[dict[str, Any]]) -> int:
-    """Upsert budget rows. Returns the number of rows written."""
-    if not rows:
-        return 0
-    stmt = text(
-        """
-        INSERT INTO budget (scope_id, month, amount_usd)
-        VALUES (:scope_id, :month, :amount_usd)
-        ON CONFLICT (scope_id, month)
-        DO UPDATE SET amount_usd = EXCLUDED.amount_usd
-        """
-    )
-    conn.execute(stmt, rows)
-    return len(rows)
+def replace_budgets(conn: Connection, budgets: list[Budget]) -> None:
+    """Make the budget table hold exactly *budgets*."""
+    conn.execute(text("DELETE FROM budget"))
+    for budget in budgets:
+        conn.execute(
+            text(
+                "INSERT INTO budget (scope_id, month, amount_usd)"
+                " VALUES (:scope_id, :month, :amount_usd)"
+            ),
+            asdict(budget),
+        )
 
 
 def unused_keys_query(conn: Connection, days: int = 30, *, now: datetime) -> Any:

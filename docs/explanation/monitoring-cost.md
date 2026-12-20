@@ -19,16 +19,31 @@ input_uncached * price_input_uncached / 1000000
 + output_tokens * price_output / 1000000
 ```
 
-Models with no price row are marked `unpriced`, never zero.
+The price is the newest one in effect on the UTC day of the usage, so a price
+change does not alter the cost of earlier days. If a model lacks a price for
+any class on that day, the usage is `unpriced`, never zero. The `daily_cost`
+view holds the result by day, scope, key and model
+([ADR-0013](../adr/0013-cost-is-priced-by-day-and-reconciled-in-views.md)).
+
+To record a price change, add rows to `seed_price_table` in
+`src/monitor/collectors/cost.py` with the date the new price starts, and run
+`monitor seed-prices`. Leave the old rows in place: they price the usage from
+before that date.
 
 ## Reconciliation
 
-`reconciliation_query` sums the estimated cost per scope per day and
-compares it to the billed cost in `cost_fact`, returning a percentage
-A large, stable error means the price table is missing a model or class and
-should be extended, not that the estimator is wrong. Verify the price table
-against a known bill before extending it; a stable error could equally be
-estimator bias.
+The `daily_reconciliation` view has a row for each scope and day: the
+estimate, the bill in `cost_fact`, the difference as a percentage of the bill,
+and the tokens the estimate leaves out because they are unpriced. The Cost
+dashboard shows it.
+
+| What you see | Likely cause |
+| --- | --- |
+| About 1% on Anthropic, none on OpenAI | Expected. `price_table` has no separate rate for one-hour cache writes. |
+| Unpriced tokens above zero | A model has no price for that day. Add one. |
+| A large error on every day | A price is wrong. Check `price_table` against the provider's price page. |
+| A large error on one day | Usage for that day is missing. Look for failed runs in `collector_run`. |
+| A bill with no estimate | None of that scope's usage was collected or priced. |
 
 ## What the billing APIs do not report
 

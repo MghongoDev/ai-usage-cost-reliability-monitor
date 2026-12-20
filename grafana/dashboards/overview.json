@@ -12,6 +12,20 @@
     "from": "now-6d/d",
     "to": "now"
   },
+  "links": [
+    {
+      "type": "link",
+      "title": "Cost",
+      "url": "/d/cost",
+      "icon": "dashboard",
+      "tooltip": "",
+      "tags": [],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "panels": [
     {
       "id": 1,
@@ -57,7 +71,7 @@
             },
             "axisSoftMin": 0
           },
-          "decimals": 2
+          "decimals": 4
         },
         "overrides": [
           {
@@ -145,7 +159,7 @@
             "lineWidth": 0,
             "axisSoftMin": 0
           },
-          "decimals": 2
+          "decimals": 4
         },
         "overrides": []
       },
@@ -350,7 +364,8 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "align": "auto"
+            "align": "auto",
+            "minWidth": 80
           }
         },
         "overrides": [
@@ -395,7 +410,7 @@
     {
       "id": 6,
       "title": "Models without a price",
-      "description": "Models in use that lack a current price for at least one kind of token. Cost estimates leave them out until a price is added.",
+      "description": "Models used on a day when they lacked a price for at least one kind of token. Cost estimates leave that usage out.",
       "type": "table",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -417,13 +432,14 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT provider, coalesce(model, '(no model)') AS model, sum(input_uncached + input_cached + cache_creation + output_tokens) AS tokens, max(bucket_start) AS last_used\nFROM usage_fact u\nWHERE $__timeFilter(bucket_start)\n  AND (\n    SELECT count(DISTINCT token_class)\n    FROM price_table p\n    WHERE p.provider = u.provider AND p.model = u.model\n      AND p.token_class IN ('input_uncached', 'input_cached', 'cache_creation', 'output')\n      AND p.effective_from <= CURRENT_DATE\n      AND (p.effective_to IS NULL OR p.effective_to >= CURRENT_DATE)\n  ) < 4\nGROUP BY provider, model\nORDER BY tokens DESC, provider, model"
+          "rawSql": "SELECT provider, coalesce(model, '(no model)') AS model, sum(tokens) AS tokens, max(day)::timestamp AT TIME ZONE 'UTC' AS last_used\nFROM daily_cost\nWHERE unpriced AND $__timeFilter(day::timestamp AT TIME ZONE 'UTC')\nGROUP BY provider, model\nORDER BY tokens DESC, provider, model"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "align": "auto"
+            "align": "auto",
+            "minWidth": 80
           },
           "noValue": "Every model in use has a price"
         },
@@ -437,6 +453,18 @@
               {
                 "id": "unit",
                 "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "last_used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD"
               }
             ]
           }

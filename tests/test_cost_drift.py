@@ -101,7 +101,8 @@ def test_a_cost_fetch_records_its_unknown_field_count(
     assert run.unknown_fields == drifting.added
     assert run.success is True
     assert run.rows_written == cost_rows > 0
-    assert (run.window_start, run.window_end) == (NOW - timedelta(days=2), NOW)
+    midnight = NOW.replace(hour=0, minute=0, second=0, microsecond=0)
+    assert (run.window_start, run.window_end) == (midnight - timedelta(days=2), NOW)
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "openai"])

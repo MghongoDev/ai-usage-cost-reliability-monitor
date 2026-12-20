@@ -58,8 +58,9 @@ hours the request asks about.
   endpoints. None of the seven scenarios needs them, so no effect returns a
   429 or adds latency short of the timeout yet. A `rate_limit` or `latency`
   effect would sit beside `probe_outage`.
-- Cost reports stay fixed, so a runaway loop raises usage and estimated cost
-  but not billed cost.
+- Bills follow the usage served (ADR-0013), so a runaway loop raises billed
+  cost as well as usage. The `new_model` scenario's model is billed but has no
+  price, so reconciliation shows its tokens as unpriced.
 - No scenario changes the key inventory. The dormant key is already listed,
   and Anthropic keys carry no last-used time to change.
 - A new effect type needs a model in the loader, a branch where it applies,

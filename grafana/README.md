@@ -19,6 +19,7 @@ edit a dashboard in the browser.
   supplies the host, database name and password.
 - `provisioning/dashboards/files.yml`: tells Grafana to load `dashboards/`.
 - `dashboards/overview.json`: the overview dashboard.
+- `dashboards/cost.json`: the Cost dashboard.
 
 ## The overview dashboard
 
@@ -31,8 +32,24 @@ edit a dashboard in the browser.
 | Tokens by key | Tokens per API key, with the key's latest name |
 | Models without a price | Models in use that cost estimates leave out; empty when every model has a price |
 
-Alert notices link to this dashboard through `DASHBOARD_URL`, so keep its `uid`
+The button at the top opens the Cost dashboard for the same time range.
+
+Alert notices link to the overview through `DASHBOARD_URL`, so keep its `uid`
 as `overview`.
+
+## The Cost dashboard
+
+Open <http://localhost:3000/d/cost>.
+
+| Panel | Shows |
+| --- | --- |
+| Estimated cost by scope | Priced usage per workspace or project |
+| Estimated cost by key | Priced usage per API key, and the tokens left out for want of a price |
+| Reconciliation error by provider | How far each day's estimate is from the bill |
+| Reconciliation by scope and day | Each scope's estimate, bill, error and unpriced tokens |
+
+[Monitoring cost](../docs/explanation/monitoring-cost.md) explains how to read
+a reconciliation error.
 
 ## Change a panel
 

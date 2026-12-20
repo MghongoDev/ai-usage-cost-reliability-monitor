@@ -151,3 +151,21 @@ def test_prices_are_chosen_by_the_utc_date_whatever_the_session_time_zone(db) ->
 
     # Old prices: 1000 x $0.10/M + 100 x $0.50/M = $0.00015.
     assert spent == Decimal("0.00015")
+
+
+def test_a_newer_price_replaces_the_older_one_instead_of_adding_to_it(db) -> None:
+    """The older price has no end date, as seed-prices leaves it (#44, ADR-0013)."""
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO price_table"
+                " (provider, model, token_class, usd_per_million, effective_from)"
+                " VALUES ('anthropic', 'claude-haiku-5-5', 'input_uncached', 3, :day),"
+                " ('anthropic', 'claude-haiku-5-5', 'output', 5, :day)"
+            ),
+            {"day": NOW.date()},
+        )
+    _past_probe(db, NOW - timedelta(hours=1), 1_000_000, 1_000_000)
+
+    with db.connect() as conn:
+        assert cli.probe_budget.spend_today(conn, NOW) == 8

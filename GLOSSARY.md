@@ -77,8 +77,8 @@ standard deviation. The rule type that computes it is `robust_z`
 (ADR-0006).
 
 **Window**
-The time range one collector run re-fetches. Every run re-pulls the trailing
-two days.
+The time range one collector run re-fetches. Every run re-pulls today
+and the two whole UTC days before it.
 
 **Window chunk**
 One piece of a window that is longer than the provider allows in a single
@@ -153,9 +153,25 @@ resolve notices key off it. Do not call it an alert id or a hash.
 Running the rule engine over simulator data with known ground truth to measure
 detection delay and false alerts. Do not call it a replay or a dry run.
 
+**Estimated cost**
+Usage priced from `price_table` at the rates in effect on the UTC day it
+happened (ADR-0013). It exists for every key. Do not call it spend.
+
+**Billed cost**
+What a provider's cost report charges a scope for a day. It has no per-key
+breakdown.
+
+**Budget**
+The most a scope may spend in a month, set in `budgets.yaml`. It applies until
+a later entry for the scope replaces it (ADR-0013). Not the probe spend cap.
+
+**Projected spend**
+What a scope will be billed this month if it keeps spending at the rate of its
+bills so far. The budget alert compares it with the budget (ADR-0013).
+
 **Unpriced**
-A model that lacks a current price for at least one kind of token (ADR-0012).
-Its estimated cost shows as unpriced, never as zero.
+Usage of a model that lacked a price for at least one kind of token on the day
+it happened (ADR-0013). Its estimated cost shows as unpriced, never as zero.
 
 **Stale**
 A collector source whose newest successful run is older than the staleness
@@ -172,8 +188,8 @@ An outbound ping sent on every healthy monitor cycle. An external service
 alerts when the pings stop. Do not call it a watchdog.
 
 **Reconciliation**
-Comparing estimated per-scope cost against billed cost, reported as a
-percentage error. Do not call it an audit or a cross-check.
+Comparing a scope's estimated cost for a day against its billed cost, reported
+as a percentage of the bill. Do not call it an audit or a cross-check.
 
 **SLO**
 The availability target for one provider, measured over a fast window and a

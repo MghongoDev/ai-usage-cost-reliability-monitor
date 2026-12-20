@@ -1,4 +1,4 @@
-"""The overview dashboard's panels show the collected data (#43, ADR-0012).
+"""The dashboards' panels show the collected data (#43, #44, ADR-0012, ADR-0013).
 
 Each test runs a panel's own SQL as Grafana's read-only role, after the real
 `collect` command has run against the simulator. Grafana expands its macros
@@ -7,22 +7,18 @@ before it sends a query, so `expand` does the same here.
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 import yaml
-from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from typer.testing import CliRunner
 
 import monitor.cli as cli
-from monitor.collectors.anthropic import AnthropicUsageSource
-from monitor.collectors.openai import OpenAIUsageSource
 from monitor.config import Settings, settings
-from monitor.simulator.app import create_app
 
 GRAFANA = Path(__file__).parent.parent / "grafana"
 READER = "grafana_reader"
@@ -32,21 +28,32 @@ TABLES = "usage_fact, cost_fact, key_inventory, collector_run, raw_payload"
 
 UNPRICED = "Models without a price"
 ALL_CLASSES = ("input_uncached", "input_cached", "cache_creation", "output")
-PANELS_WITH_DATA = (
+OVERVIEW_PANELS = (
     "Billed spend by provider",
     "Billed spend by scope",
     "Tokens by provider",
     "Tokens by scope",
     "Tokens by key",
 )
+COST_PANELS = (
+    "Estimated cost by scope",
+    "Estimated cost by key",
+    "Reconciliation error by provider",
+    "Reconciliation by scope and day",
+)
+DASHBOARDS = ("overview", "cost")
 
 
-def overview() -> dict[str, Any]:
-    return json.loads((GRAFANA / "dashboards" / "overview.json").read_text())
+def dashboard(name: str) -> dict[str, Any]:
+    return json.loads((GRAFANA / "dashboards" / f"{name}.json").read_text())
+
+
+def all_panels() -> list[dict[str, Any]]:
+    return [panel for name in DASHBOARDS for panel in dashboard(name)["panels"]]
 
 
 def panel(title: str) -> dict[str, Any]:
-    return next(p for p in overview()["panels"] if p["title"] == title)
+    return next(p for p in all_panels() if p["title"] == title)
 
 
 def expand(sql: str) -> str:
@@ -70,42 +77,13 @@ def db():
 
 
 @pytest.fixture()
-def collected(db, monkeypatch: pytest.MonkeyPatch) -> None:
+def collected(db, collect_at: Callable[[datetime], None]) -> None:
     """Two collect cycles a day apart, so the key inventory has two snapshots."""
-    simulator = TestClient(create_app())
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        response = simulator.request(
-            request.method,
-            request.url.path,
-            params=dict(request.url.params),
-            headers=dict(request.headers),
-        )
-        return httpx.Response(response.status_code, json=response.json(), request=request)
-
-    transport = httpx.MockTransport(answer)
-    monkeypatch.setattr(
-        cli.anthropic,
-        "AnthropicUsageSource",
-        lambda **_: AnthropicUsageSource(
-            base_url="http://sim/anthropic", admin_key="test-key", transport=transport
-        ),
-    )
-    monkeypatch.setattr(
-        cli.openai,
-        "OpenAIUsageSource",
-        lambda **_: OpenAIUsageSource(
-            base_url="http://sim/openai", admin_key="test-key", transport=transport
-        ),
-    )
     with db.begin() as conn:
         conn.execute(text(f"TRUNCATE {TABLES}"))
-    runner = CliRunner()
-    assert runner.invoke(cli.app, ["seed-prices"]).exit_code == 0
-    for moment in (NOW - timedelta(days=1), NOW):
-        monkeypatch.setattr(cli, "_utcnow", lambda moment=moment: moment)
-        result = runner.invoke(cli.app, ["collect"])
-        assert result.exit_code == 0, result.output
+    assert CliRunner().invoke(cli.app, ["seed-prices"]).exit_code == 0
+    collect_at(NOW - timedelta(days=1))
+    collect_at(NOW)
 
 
 def rows(db, title: str) -> list[dict[str, Any]]:
@@ -117,11 +95,14 @@ def rows(db, title: str) -> list[dict[str, Any]]:
         return [dict(row) for row in result.mappings()]
 
 
-def test_the_dashboard_has_exactly_the_panels_tested_here() -> None:
-    assert sorted(p["title"] for p in overview()["panels"]) == sorted((*PANELS_WITH_DATA, UNPRICED))
+def test_the_dashboards_have_exactly_the_panels_tested_here() -> None:
+    assert sorted(path.stem for path in (GRAFANA / "dashboards").iterdir()) == sorted(DASHBOARDS)
+    assert sorted(p["title"] for p in all_panels()) == sorted(
+        (*OVERVIEW_PANELS, *COST_PANELS, UNPRICED)
+    )
 
 
-@pytest.mark.parametrize("title", PANELS_WITH_DATA)
+@pytest.mark.parametrize("title", (*OVERVIEW_PANELS, *COST_PANELS))
 def test_a_panel_returns_rows_for_both_providers(db, collected, title: str) -> None:
     found = rows(db, title)
 
@@ -265,9 +246,110 @@ def test_the_unpriced_panel_shows_a_model_without_a_full_current_price(
             conn.execute(text("DELETE FROM price_table WHERE model = 'model-half-priced'"))
 
 
+def test_the_unpriced_panel_uses_the_price_of_the_day_of_the_usage(db, collected) -> None:
+    """A price that has ended since still covers the usage from before it ended."""
+    with db.begin() as conn:
+        conn.execute(text("UPDATE price_table SET effective_to = '2026-12-18'"))
+        used = dict(
+            conn.execute(
+                text(
+                    "SELECT bucket_start >= '2026-12-18T00:00:00Z', sum(input_uncached"
+                    " + input_cached + cache_creation + output_tokens) FROM usage_fact GROUP BY 1"
+                )
+            ).all()
+        )
+
+    try:
+        assert used[False] > 0
+        assert sum(row["tokens"] for row in rows(db, UNPRICED)) == used[True] > 0
+    finally:
+        with db.begin() as conn:
+            conn.execute(text("UPDATE price_table SET effective_to = NULL"))
+
+
+def test_each_cost_breakdown_adds_up_to_the_estimate(db, collected) -> None:
+    with db.connect() as conn:
+        estimate = conn.execute(text("SELECT sum(estimated_usd) FROM daily_cost")).scalar_one()
+
+    assert estimate > 0
+    for title in ("Estimated cost by scope", "Estimated cost by key"):
+        assert sum(row["usd"] for row in rows(db, title)) == estimate, title
+    reconciled = rows(db, "Reconciliation by scope and day")
+    assert sum(row["estimated"] for row in reconciled) == estimate
+
+
+def test_the_cost_panels_show_unpriced_usage(db, collected) -> None:
+    """The usage has no scope, no key and no price, and no bill covers it."""
+    add_usage(db, model="model-nobody-priced")
+
+    (scope,) = [row for row in rows(db, "Estimated cost by scope") if "no scope" in row["scope"]]
+    assert (scope["scope"], scope["usd"]) == ("openai / (no scope), unpriced usage left out", None)
+    (key,) = [
+        row
+        for row in rows(db, "Estimated cost by key")
+        if row["provider"] == "openai" and row["key"] == "(no key)"
+    ]
+    assert key["unpriced_tokens"] == 75
+    (day,) = [
+        row for row in rows(db, "Reconciliation by scope and day") if row["scope"] == "(no scope)"
+    ]
+    assert (day["estimated"], day["billed"], day["unpriced_tokens"]) == (None, None, 75)
+
+
+def openai_error(db) -> float:
+    """Friday 18 December's error on the chart; its OpenAI estimate matches the bill."""
+    (row,) = [
+        row
+        for row in rows(db, "Reconciliation error by provider")
+        if row["metric"] == "openai" and row["time"].day == 18
+    ]
+    return float(row["error_pct"])
+
+
+def test_a_bill_without_an_estimate_shows_in_the_table_not_as_a_zero_estimate(
+    db, collected
+) -> None:
+    add_bill(db, "2026-12-18")
+
+    assert openai_error(db) < 0.01
+    (day,) = [
+        row for row in rows(db, "Reconciliation by scope and day") if row["scope"] == "(no scope)"
+    ]
+    assert (day["estimated"], day["billed"]) == (None, 1000)
+
+
+def test_opposite_errors_do_not_cancel_on_the_chart(db, collected) -> None:
+    """Moving half of one project's bill to another leaves the total as it was."""
+    assert openai_error(db) < 0.01
+    with db.begin() as conn:
+        half = conn.execute(
+            text(
+                "UPDATE cost_fact SET amount_usd = amount_usd / 2 WHERE provider = 'openai'"
+                " AND scope_id = 'proj_01' AND day = '2026-12-18' RETURNING amount_usd"
+            )
+        ).scalars()
+        conn.execute(
+            text(
+                "INSERT INTO cost_fact (provider, day, scope_id, line_item, amount_usd)"
+                " VALUES ('openai', '2026-12-18', 'proj_02', 'moved', :usd)"
+            ),
+            {"usd": sum(half)},
+        )
+
+    assert openai_error(db) > 10
+
+
 def test_an_alert_link_opens_the_overview_dashboard() -> None:
     default_url = Settings.model_fields["dashboard_url"].default
-    assert default_url.rsplit("/d/", 1)[1] == overview()["uid"]
+    assert default_url.rsplit("/d/", 1)[1] == dashboard("overview")["uid"]
+
+
+@pytest.mark.parametrize(("name", "other"), [("overview", "cost"), ("cost", "overview")])
+def test_each_dashboard_links_to_the_other_and_keeps_the_time_range(name: str, other: str) -> None:
+    (link,) = dashboard(name)["links"]
+
+    assert link["url"] == f"/d/{dashboard(other)['uid']}"
+    assert link["keepTime"] is True
 
 
 def test_every_panel_reads_the_database_as_the_read_only_role() -> None:
@@ -275,6 +357,6 @@ def test_every_panel_reads_the_database_as_the_read_only_role() -> None:
     (source,) = config["datasources"]
 
     assert source["user"] == READER
-    for each in overview()["panels"]:
+    for each in all_panels():
         assert each["datasource"]["uid"] == source["uid"]
         assert all(target["datasource"]["uid"] == source["uid"] for target in each["targets"])
