@@ -110,12 +110,15 @@ environment file.
 
 ## Project status
 
+The [backtest](docs/alert-eval.md) catches six of the seven injected incidents
+within 15 minutes to 4 days, with no false alerts in 30 clean days. The seventh,
+a drop in cache hits, needs a rule the monitor does not have yet.
+
 Phases 1 to 6 are complete. Phase 7 closes the gaps found when the code was
 checked against the spec (#1), and its checklist is
 [issue #34](https://github.com/MghongoDev/ai-usage-cost-reliability-monitor/issues/34).
 Still to come:
 
-- a backtest of the rules against the simulator's scenarios (#46)
 - the Render deployment (#49). Until then each scheduled run starts with an
   empty database.
 - the weekly report and other operations jobs on collected data (#50)
