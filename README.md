@@ -59,6 +59,8 @@ for a working example.
   ([ADR-0011](docs/adr/0011-the-cycle-runs-on-one-clock.md)). Estimated cost,
   reconciliation and budget alerts follow
   [ADR-0013](docs/adr/0013-cost-is-priced-by-day-and-reconciled-in-views.md).
+  Availability, latency and the burn alert follow
+  [ADR-0014](docs/adr/0014-provider-health-comes-from-probes.md).
 - `src/monitor/simulator/` — the bundled provider simulator.
 - `scenarios.yaml` — the incidents the simulator injects
   ([scenarios reference](docs/reference/scenarios.md),

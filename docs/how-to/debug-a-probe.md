@@ -25,6 +25,11 @@ Each row carries:
 | input_tokens / output_tokens | tokens returned by the model |
 | attempt_count | how many attempts were made |
 
+The Reliability dashboard shows availability, latency and the error mix over
+time. `server_error`, `overloaded`, `timeout` and `network` count as the
+provider being down. The other failures are on our side and do not lower its
+availability (ADR-0014).
+
 ## Common outcomes
 
 **ok, low latency.** The provider answered promptly. Nothing to do.
