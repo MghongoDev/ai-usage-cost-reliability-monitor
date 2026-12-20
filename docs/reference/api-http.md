@@ -9,7 +9,7 @@ collected data, probes, and metrics over HTTP. Grafana reads Postgres instead (A
 make run
 ```
 
-Binds to `127.0.0.1:8001` by default. Set `--host` and `--port` to change.
+Binds to `127.0.0.1:8002` by default. Set `--host` and `--port` to change.
 
 ## Endpoints
 

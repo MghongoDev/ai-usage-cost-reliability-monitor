@@ -6,8 +6,7 @@ services:
       POSTGRES_PASSWORD: monitor
       POSTGRES_DB: monitor
     ports:
-      # Host 55432 is taken by the system Postgres (/usr/pgsql-18); use a
-      # free host port. The container still publishes its own 5432 internally.
+      # Not 5432, which a Postgres installed on this machine would hold.
       - "55434:5432"
     volumes:
       # PG 18+ images want the volume at the parent dir so pg_upgrade works.

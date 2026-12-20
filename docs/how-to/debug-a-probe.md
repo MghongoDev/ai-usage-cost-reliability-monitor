@@ -9,7 +9,7 @@ probe reported and decide what to do about it.
 using its probe key, and stores the outcome in `probe_result`. The control plane reads it back:
 
 ```bash
-curl http://127.0.0.1:8001/probes?limit=5
+curl "http://127.0.0.1:8002/probes?limit=5"
 ```
 
 Each row carries:

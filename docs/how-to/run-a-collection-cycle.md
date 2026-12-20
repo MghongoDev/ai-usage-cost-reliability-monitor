@@ -99,10 +99,10 @@ and prints how many it deleted. See ADR-0004.
 ## Read it back
 
 ```bash
-curl http://127.0.0.1:8001/usage?limit=5
-curl http://127.0.0.1:8001/cost?limit=5
-curl http://127.0.0.1:8001/probes
-curl http://127.0.0.1:8001/alerts?state=firing
+curl "http://127.0.0.1:8002/usage?limit=5"
+curl "http://127.0.0.1:8002/cost?limit=5"
+curl http://127.0.0.1:8002/probes
+curl "http://127.0.0.1:8002/alerts?state=firing"
 ```
 
 ## Next steps

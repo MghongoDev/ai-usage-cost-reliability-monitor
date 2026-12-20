@@ -37,14 +37,14 @@ a space.
 
 ## 4. Read the control plane
 
-With `monitor run` serving on `127.0.0.1:8001`, fetch the datasets:
+With `monitor run` serving on `127.0.0.1:8002`, fetch the datasets:
 
 ```bash
-curl http://127.0.0.1:8001/usage?limit=3
-curl http://127.0.0.1:8001/cost?limit=3
-curl http://127.0.0.1:8001/probes
-curl http://127.0.0.1:8001/alerts?state=firing
-curl http://127.0.0.1:8001/metrics
+curl "http://127.0.0.1:8002/usage?limit=3"
+curl "http://127.0.0.1:8002/cost?limit=3"
+curl http://127.0.0.1:8002/probes
+curl "http://127.0.0.1:8002/alerts?state=firing"
+curl http://127.0.0.1:8002/metrics
 ```
 
 Each dataset endpoint returns `{"dataset": "usage", "rows": [...]}`. The
@@ -65,7 +65,7 @@ a counter.
 ## Troubleshooting
 
 If `/health` returns 503, the database is not reachable. Check that
-`make up` finished and that `DATABASE_URL` points at port 55432.
+`make up` finished and that `DATABASE_URL` points at port 55434.
 
 If `/usage` is empty, run `make collect` and confirm the simulator is up
 on port 8001.

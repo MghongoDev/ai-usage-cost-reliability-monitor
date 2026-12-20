@@ -28,7 +28,7 @@ make up
 
 This starts three services:
 
-- `postgres`, an Alpine Postgres 18 image, published on host port 55432.
+- `postgres`, an Alpine Postgres 18 image, published on host port 55434.
 - `simulator`, the bundled provider simulator, published on host port 8001.
 - `grafana`, the dashboards, published on host port 3000.
 
@@ -44,7 +44,7 @@ make migrate
 This applies the Alembic migrations to the database named in `.env`, then
 loads the model prices and the monthly budgets in `budgets.yaml`, and sets the
 password Grafana's database role logs in with. The default
-`DATABASE_URL` points at the compose Postgres on port 55432.
+`DATABASE_URL` points at the compose Postgres on port 55434.
 
 ## Step 4: Collect the data
 
@@ -68,10 +68,10 @@ make up
 make run
 ```
 
-`monitor run` starts the HTTP API on `127.0.0.1:8001`. Check that it is up:
+`monitor run` starts the HTTP API on `127.0.0.1:8002`. Check that it is up:
 
 ```bash
-curl http://127.0.0.1:8001/health
+curl http://127.0.0.1:8002/health
 ```
 
 A healthy call returns `{"status": "ok", "database": "reachable"}`.

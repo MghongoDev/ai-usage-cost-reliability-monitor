@@ -24,7 +24,7 @@ Then run the loop end to end:
 make demo        # up, migrate, collect, run the control plane
 ```
 
-`make demo` serves the HTTP control plane on `http://127.0.0.1:8001`. See the
+`make demo` serves the HTTP control plane on `http://127.0.0.1:8002`. See the
 [Quick start](docs/tutorials/quickstart.md) tutorial for a step-by-step
 walkthrough, and [First collection cycle](docs/tutorials/first-collection-cycle.md)
 for a working example.
@@ -87,7 +87,7 @@ Copy `.env.example` to `.env` and edit the values. The fields that matter most:
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | Postgres connection string | `postgresql://monitor:***@localhost:55432/monitor` |
+| `DATABASE_URL` | Postgres connection string | `postgresql://monitor:***@localhost:55434/monitor` |
 | `ANTHROPIC_ADMIN_KEY` / `OPENAI_ADMIN_KEY` | Admin keys; the simulator ignores them | empty |
 | `GRAFANA_DB_PASSWORD` | Password of Grafana's read-only database role; a database that is not local needs one | empty |
 | `SLACK_WEBHOOK_URL` | Where alerts are posted; empty means the console sink | empty |

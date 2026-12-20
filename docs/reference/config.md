@@ -8,7 +8,7 @@ The monitor reads its settings from the environment, in
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| DATABASE_URL | `postgresql://monitor:***@localhost:55432/monitor` | Postgres connection string. Local runs use the compose Postgres; deployed runs use the Render connection string. |
+| DATABASE_URL | `postgresql://monitor:***@localhost:55434/monitor` | Postgres connection string. Local runs use the compose Postgres; deployed runs use the Render connection string. |
 | GRAFANA_DB_PASSWORD | (empty) | Password of `grafana_reader`, the role Grafana reads the database as. Empty means `grafana` on a local database; any other database needs a value (ADR-0012). |
 | ANTHROPIC_BASE_URL | `http://localhost:8001/anthropic` | Base URL for the Anthropic provider or simulator. |
 | OPENAI_BASE_URL | `http://localhost:8001/openai` | Base URL for the OpenAI provider or simulator. |
@@ -35,9 +35,9 @@ The monitor reads its settings from the environment, in
 
 - Copy `.env.example` to `.env` before your first `make up`.
 - `.env` is gitignored. Never commit real keys.
-- The deployed instance gets its secrets from GitHub Actions repository
-  secrets; the workflow sets `DATABASE_URL`, `SIMULATOR_URL`, and
-  `HEALTHCHECKS_IO_URL` for the jobs.
+- The scheduled workflow sets `DATABASE_URL` and the two base URLs itself, for
+  a database that lasts one run. Its only secret is `HEALTHCHECKS_IO_URL`. #49
+  points it at a lasting database.
 
 ## Where the settings are used
 
