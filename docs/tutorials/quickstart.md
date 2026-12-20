@@ -26,13 +26,14 @@ dependencies.
 make up
 ```
 
-This starts two services:
+This starts three services:
 
 - `postgres`, an Alpine Postgres 18 image, published on host port 55432.
 - `simulator`, the bundled provider simulator, published on host port 8001.
+- `grafana`, the dashboards, published on host port 3000.
 
 Postgres has a health check, so the compose stack does not start the
-simulator until Postgres is ready.
+other two until Postgres is ready.
 
 ## Step 3: Create the database
 
@@ -41,7 +42,8 @@ make migrate
 ```
 
 This applies the Alembic migrations to the database named in `.env`, then
-loads the model prices that probes use to track their spend. The default
+loads the model prices that probes use to track their spend and sets the password
+Grafana's database role logs in with. The default
 `DATABASE_URL` points at the compose Postgres on port 55432.
 
 ## Step 4: Collect the data

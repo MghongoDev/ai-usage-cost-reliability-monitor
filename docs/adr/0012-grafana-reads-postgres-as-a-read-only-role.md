@@ -29,7 +29,7 @@ is whatever Grafana's database role can reach.
    dashboards from `grafana/` and does not save edits made in the browser.
    Compose turns off login, so nobody can sign in as an administrator.
 5. **A model is unpriced when it lacks a current price for any kind of
-   token.** Cost estimates use the same rule.
+   token.** `estimated_cost_query` uses the same rule.
 
 ## Consequences
 

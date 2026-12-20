@@ -14,7 +14,7 @@ behaviors, so the system runs from a fresh clone.
 
 ```bash
 make install     # uv sync
-make up          # Postgres via docker compose
+make up          # Postgres, the simulator and Grafana via docker compose
 make migrate     # alembic upgrade head, load model prices, set Grafana's password
 ```
 

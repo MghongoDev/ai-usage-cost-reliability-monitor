@@ -154,8 +154,8 @@ Running the rule engine over simulator data with known ground truth to measure
 detection delay and false alerts. Do not call it a replay or a dry run.
 
 **Unpriced**
-A model with no row in the price table. Its estimated cost shows as unpriced,
-never as zero.
+A model that lacks a current price for at least one kind of token (ADR-0012).
+Its estimated cost shows as unpriced, never as zero.
 
 **Stale**
 A collector source whose newest successful run is older than the staleness

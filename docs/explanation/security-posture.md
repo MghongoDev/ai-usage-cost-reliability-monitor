@@ -22,7 +22,7 @@ wiring points.
   a service container named `postgres` on port 5432.
 - Grafana lets anyone who can open it view the dashboards, and nobody log in.
   Compose binds it to `127.0.0.1`. It reads the database as a role that cannot
-  write or read `raw_payload`
+  write, and cannot read `raw_payload`
   ([ADR-0012](../adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
 
 ## Data
