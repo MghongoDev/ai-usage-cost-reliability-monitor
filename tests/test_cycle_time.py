@@ -6,6 +6,7 @@ connection. Any time the database fills in by itself shows up as today's date.
 """
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -150,3 +151,45 @@ def test_the_spend_cap_counts_a_probe_sent_earlier_in_the_same_command(
 
     assert "anthropic: ok" in output
     assert "openai: skipped (spend_cap" in output
+
+
+def alert_state(db, fingerprint: str) -> str | None:
+    with db.connect() as conn:
+        return conn.execute(
+            text("SELECT state FROM alert_event WHERE fingerprint = :f"), {"f": fingerprint}
+        ).scalar_one_or_none()
+
+
+def test_a_collector_goes_stale_by_the_cycles_clock(db, clock: Clock) -> None:
+    run("collect")
+    run("rules")
+    assert alert_state(db, "monitor.collector_stale:anthropic.usage") is None
+
+    clock.now = THEN + timedelta(hours=1)
+    run("rules")
+    assert alert_state(db, "monitor.collector_stale:anthropic.usage") is None
+
+    clock.now = THEN + timedelta(hours=1, minutes=1)
+    run("rules")
+    assert alert_state(db, "monitor.collector_stale:anthropic.usage") == "firing"
+
+
+def test_a_key_first_collected_in_october_is_new_in_october(
+    db, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock.now = THEN - timedelta(days=3)
+    run("collect")
+
+    listed = AnthropicUsageSource.list_keys
+
+    def list_keys_with_a_new_one(self: AnthropicUsageSource) -> list[dict[str, Any]]:
+        keys = listed(self)
+        # No creation date, so only the collect that found it says when it appeared.
+        return [*keys, {**keys[0], "api_key_id": "apikey_new", "created_at": None}]
+
+    monkeypatch.setattr(AnthropicUsageSource, "list_keys", list_keys_with_a_new_one)
+    clock.now = THEN
+    run("collect")
+    run("rules")
+
+    assert alert_state(db, "inventory.new_entity:key:anthropic:apikey_new") == "firing"
