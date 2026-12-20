@@ -96,7 +96,7 @@ edit it. The fields that matter most:
 | `ANTHROPIC_ADMIN_KEY` / `OPENAI_ADMIN_KEY` | Admin keys; the simulator ignores them | empty |
 | `GRAFANA_DB_PASSWORD` | Password of Grafana's read-only database role; a database that is not local needs one | empty |
 | `SLACK_WEBHOOK_URL` | Where alerts are posted; empty means the console sink | empty |
-| `HEALTHCHECKS_PING_URL` | Dead-man's switch URL (unused). The scheduler's notify job pings healthchecks via the repository secret `HEALTHCHECKS_IO_URL`. | empty |
+| `HEALTHCHECKS_PING_URL` | Dead-man's switch URL (unused). The scheduled workflow's last step pings healthchecks via the repository secret `HEALTHCHECKS_IO_URL`. | empty |
 | `SEED` | Simulator seed for reproducible data | `42` |
 | `SCENARIOS_FILE` | The scenarios the simulator injects | `scenarios.yaml` |
 

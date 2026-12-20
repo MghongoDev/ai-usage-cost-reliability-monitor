@@ -34,8 +34,9 @@ suit the Compose services, so a local run needs no `.env`.
 ## Environment file
 
 - To change a setting, copy `.env.example` to `.env` and edit it.
-- Compose reads `SEED` and `GRAFANA_DB_PASSWORD` from the same file. Run
-  `make up` after changing either.
+- Compose reads `SEED` and `GRAFANA_DB_PASSWORD` from the same file. After
+  changing either, run `make up`. A new `GRAFANA_DB_PASSWORD` also needs
+  `make migrate`, which sets it on the database role.
 - `.env` is gitignored. Never commit real keys.
 - The scheduled workflow sets `DATABASE_URL` and the two base URLs itself, for
   a database that lasts one run. Its only secret is `HEALTHCHECKS_IO_URL`. #49
@@ -45,8 +46,8 @@ suit the Compose services, so a local run needs no `.env`.
 
 - The collector, probe, and rules commands use `DATABASE_URL`,
   `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, and the two admin keys.
-- The scheduler's notify job pings healthchecks via the repository secret
-  `HEALTHCHECKS_IO_URL` (`/ok` on success, `/fail` on failure). The
+- The scheduled workflow's last step pings healthchecks via the repository secret
+  `HEALTHCHECKS_IO_URL` (the URL itself on success, `/fail` on failure). The
   `HEALTHCHECKS_PING_URL` config setting is defined but not consumed by
   monitor code yet.
 - The rules command reads `RULES_FILE`, and sends each notice to Slack when

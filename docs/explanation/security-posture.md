@@ -46,6 +46,6 @@ wiring points.
 
 - `HEALTHCHECKS_PING_URL` is defined in `config.py` but no code reads it
   yet. The scheduler pings healthchecks through the repository secret
-  `HEALTHCHECKS_IO_URL` in the notify job.
+  `HEALTHCHECKS_IO_URL` in the workflow's last step.
 - When `SLACK_WEBHOOK_URL` is set, the `rules` command POSTs each alert
   notice to it. The URL lives only in a GitHub Actions secret (ADR-0003).

@@ -49,31 +49,23 @@ route's `SELECT 1`).
 
 ### GET /metrics
 
-The Prometheus text digest. Each metric family is a counter:
+Prometheus text. Each metric family has a HELP line, a TYPE line and two
+samples:
 
 ```
 # HELP monitor_usage_rows Total usage rows persisted, per collector.
 # TYPE monitor_usage_rows counter
-monitor_usage_rows{component="anthropic"} 1234
-monitor_usage_rows{component="openai"} 567
-
-# HELP monitor_cost_usd Estimated spend in USD, per collector.
+monitor_usage_rows{component="anthropic"} 149
+monitor_usage_rows{component="openai"} 143
+# HELP monitor_cost_usd Estimated spend in USD, per collector (cumulative).
 # TYPE monitor_cost_usd counter
-monitor_cost_usd{component="anthropic"} 123.45
-
-# HELP monitor_probe_ok Probe outcomes classified ok.
-# TYPE monitor_probe_ok counter
-monitor_probe_ok{component="anthropic"} 9
-
-# HELP monitor_probe_total Probe attempts.
-# TYPE monitor_probe_total counter
-monitor_probe_total{component="openai"} 10
-
-# HELP monitor_active_alerts Open (non-resolved) alert events.
-# TYPE monitor_active_alerts counter
-monitor_active_alerts{state="firing"} 2
-monitor_active_alerts{state="resolved"} 1
+monitor_cost_usd{component="anthropic"} 0.25250752
+monitor_cost_usd{component="openai"} 0.13434029
 ```
+
+The other families are `monitor_probe_ok` and `monitor_probe_total`, also by
+`component`, and `monitor_active_alerts`, with `state` set to `firing` or
+`resolved`.
 
 ### GET /usage
 
