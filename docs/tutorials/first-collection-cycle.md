@@ -1,6 +1,14 @@
 # First collection cycle
 
-A single collect, probe, and rule pass, from the command line to the rows.
+Run collect, probe and rules one at a time, and read the rows they write. Start
+the services and create the database first:
+
+```bash
+make up
+make migrate
+```
+
+If you ran `make demo`, both are done, and it ran one cycle already.
 
 ## 1. Collect
 
@@ -9,8 +17,8 @@ make collect
 ```
 
 `monitor collect` fetches usage, cost and inventory for today and the two
-days before it (UTC) from both providers and upserts them into the database. With the simulator the data is
-deterministic, because the seed is fixed.
+days before it (UTC) from both providers and stores them. Running it again
+updates the same rows, so nothing is counted twice.
 
 ## 2. Probe
 
@@ -29,15 +37,25 @@ minutes.
 make rules
 ```
 
-`monitor rules` evaluates the rules listed in `rules.yaml` and stores each
-alert's state. It prints a notice when an alert fires, and ends with
-`[rules] evaluated 1 of 1 rules`. With the simulator, the naming rule fires
-on the second run, because each simulator key name has a capital letter and
-a space.
+`monitor rules` evaluates the rules in `rules.yaml` and stores each alert's
+state. It ends with `[rules] evaluated 10 of 10 rules`.
+
+The naming rule needs to see a problem twice. If the first run prints no notices,
+run `make rules` again. You then get one for each of the 12 simulator keys,
+because names like `Key 1` have a capital letter and a space:
+
+```text
+[alert] FIRING: API key name breaks the naming convention
+  what: Key apikey_01 has name 'Key 1', which does not match ^[a-z0-9_-]+$
+```
+
+The next run prints no notices. The alerts are still firing, and the monitor
+does not repeat itself until the next reminder.
 
 ## 4. Read the control plane
 
-With `monitor run` serving on `127.0.0.1:8002`, fetch the datasets:
+Run `make run` in a second terminal. It serves on `127.0.0.1:8002`. Then fetch
+the datasets:
 
 ```bash
 curl "http://127.0.0.1:8002/usage?limit=3"
@@ -47,9 +65,8 @@ curl "http://127.0.0.1:8002/alerts?state=firing"
 curl http://127.0.0.1:8002/metrics
 ```
 
-Each dataset endpoint returns `{"dataset": "usage", "rows": [...]}`. The
-`/metrics` endpoint returns a Prometheus text digest each metric family as
-a counter.
+Each dataset endpoint returns `{"dataset": "usage", "rows": [...]}`.
+`/metrics` returns Prometheus text.
 
 ## What you should see
 
@@ -59,7 +76,7 @@ a counter.
 - `/cost` rows carry `provider`, `day`, and `amount_usd`.
 - `/probes` rows carry `provider`, `probed_at`, `outcome`, and
   `latency_ms`.
-- `/alerts?state=firing` returns the alert events raised in this cycle.
+- `/alerts?state=firing` returns the 12 naming alerts.
 - `/metrics` returns `# TYPE monitor_usage_rows counter` families.
 
 ## Troubleshooting
@@ -67,5 +84,5 @@ a counter.
 If `/health` returns 503, the database is not reachable. Check that
 `make up` finished and that `DATABASE_URL` points at port 55434.
 
-If `/usage` is empty, run `make collect` and confirm the simulator is up
-on port 8001.
+If `/usage` is empty, run `make collect`. If that fails to connect, run
+`docker compose ps` and check that the simulator is `healthy`.

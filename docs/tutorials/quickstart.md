@@ -1,87 +1,91 @@
 # Quick start
 
-A fifteen-minute walkthrough that brings the whole system up from a fresh
-clone and shows the control plane serving rows. No vendor admin keys are
-needed; the bundled simulator supplies the data.
+Start the whole system from a fresh clone and look at its data. You need no
+vendor keys: the bundled simulator stands in for Anthropic and OpenAI. The
+first run takes a few minutes, mostly to download images.
 
 ## Prerequisites
 
-- [uv](https://github.com/astral-sh/uv) installed and on `PATH`.
-- Docker and Docker Compose, for the database and the simulator.
+- [uv](https://github.com/astral-sh/uv), on your `PATH`.
+- Docker with Docker Compose, and `make`.
+- Four free ports: 55434, 8001, 8002 and 3000.
 
-## Step 1: Clone and install
+## Step 1: Clone
 
 ```bash
 git clone https://github.com/MghongoDev/ai-usage-cost-reliability-monitor
 cd ai-usage-cost-reliability-monitor
-make install
 ```
 
-`make install` runs `uv sync` and creates a `.venv` with the package and its
-dependencies.
-
-## Step 2: Start the stack
+## Step 2: Run the demo
 
 ```bash
-make up
+make demo
 ```
 
-This starts three services:
+This starts the services, creates the database, collects a week of data,
+probes each provider once and evaluates the rules. It ends with:
 
-- `postgres`, an Alpine Postgres 18 image, published on host port 55434.
-- `simulator`, the bundled provider simulator, published on host port 8001.
-- `grafana`, the dashboards, published on host port 3000.
-
-Postgres has a health check, so the compose stack does not start the
-other two until Postgres is ready.
-
-## Step 3: Create the database
-
-```bash
-make migrate
+```text
+The demo is ready.
+  Grafana:        http://localhost:3000/d/overview
+  Simulator:      http://localhost:8001/docs
+  Postgres:       localhost:55434
+  Control plane:  http://127.0.0.1:8002/docs, once you run 'make run'
+Run 'make down' to stop.
 ```
 
-This applies the Alembic migrations to the database named in `.env`, then
-loads the model prices and the monthly budgets in `budgets.yaml`, and sets the
-password Grafana's database role logs in with. The default
-`DATABASE_URL` points at the compose Postgres on port 55434.
+## Step 3: Look at the dashboards
 
-## Step 4: Collect the data
+Open <http://localhost:3000/d/overview> for spend and tokens. Links at the top
+lead to the Cost and Reliability dashboards.
 
-The simulator supplies the data when the collector asks for it, so no seed
-step is needed. The data is reproducible because `SEED` defaults to `42`.
+Reliability shows one probe for each provider, and most of the past as unknown.
+Its burn rate charts need a second probe, 15 minutes later, to draw a line.
 
-To change the data, set `SEED` in `.env` and restart the simulator:
-
-```bash
-# .env
-SEED=43
-```
-
-```bash
-make up
-```
-
-## Step 5: Run the control plane
+## Step 4: Run the control plane
 
 ```bash
 make run
 ```
 
-`monitor run` starts the HTTP API on `127.0.0.1:8002`. Check that it is up:
+This serves the same data over HTTP on port 8002 until you press Ctrl+C. In a
+second terminal:
 
 ```bash
 curl http://127.0.0.1:8002/health
 ```
 
-A healthy call returns `{"status": "ok", "database": "reachable"}`.
+It answers `{"status":"ok","database":"reachable"}`. The
+[HTTP API reference](../reference/api-http.md) lists the other endpoints.
 
-## What to look at next
+## Step 5: Stop
 
-- `GET /usage`, `GET /cost`, `GET /probes` return the collected rows.
-- `GET /alerts?state=firing` returns the alerts raised in the current cycle.
-- `GET /metrics` returns the Prometheus digest.
-- <http://localhost:3000/d/overview> shows spend and usage in Grafana.
+```bash
+make down
+```
 
-See [First collection cycle](first-collection-cycle.md) for a single cycle
-from start to finish.
+This keeps the database, so the next `make demo` adds to it. To delete the
+collected data as well, run `docker compose down -v`.
+
+## Change the data
+
+The simulator draws its data from a seed, so every clone gets the same numbers
+for the same hours. To get different ones:
+
+1. Copy the settings file: `cp .env.example .env`.
+2. Change `SEED` in `.env`.
+3. Delete the old data with `docker compose down -v`. Otherwise the new rows sit
+   beside the old ones and the totals count both.
+4. Run `make demo`.
+
+## If it fails
+
+- `port is already allocated`: another program holds one of the four ports.
+  Stop it, then run `make demo` again.
+- `password authentication failed`: `DATABASE_URL` in `.env` or your shell
+  points at another database. Compare it with `.env.example`.
+- A service is `unhealthy`: read its log with `docker compose logs simulator`,
+  or `grafana` or `postgres`.
+
+Next, [run the steps of a cycle one at a time](first-collection-cycle.md).

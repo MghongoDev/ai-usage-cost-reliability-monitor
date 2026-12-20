@@ -5,9 +5,7 @@ a pull request. It reads Postgres directly, as a role that cannot write
 ([ADR-0012](../docs/adr/0012-grafana-reads-postgres-as-a-read-only-role.md)).
 
 ```bash
-make up        # starts Grafana with Postgres and the simulator
-make migrate   # creates Grafana's role and sets its password
-make collect   # gives the panels data to show
+make demo   # starts everything and gives the panels data to show
 ```
 
 Open <http://localhost:3000/d/overview>. Nobody needs to log in, and nobody can

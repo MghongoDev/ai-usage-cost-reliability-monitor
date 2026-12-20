@@ -19,14 +19,8 @@ make cycle
 
 `make cycle` runs `collect`, `probe`, `rules` and `prune-raw` in that order.
 
-## Run them in one command
-
-```bash
-make demo
-```
-
-`make demo` starts the stack, applies the migrations, collects, and runs
-the control plane. Use it for a first run, not for repeated cycles.
+On a fresh clone, run `make demo` instead. It also starts the services and
+creates the database ([Quick start](../tutorials/quickstart.md)).
 
 ## What each step does
 
