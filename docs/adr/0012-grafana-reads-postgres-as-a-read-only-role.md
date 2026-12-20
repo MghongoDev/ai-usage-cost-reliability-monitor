@@ -28,8 +28,8 @@ is whatever Grafana's database role can reach.
 4. **The dashboards live in git.** Grafana loads its data source and
    dashboards from `grafana/` and does not save edits made in the browser.
    Compose turns off login, so nobody can sign in as an administrator.
-5. **A model is unpriced when it lacks a current price for any kind of
-   token.** `estimated_cost_query` uses the same rule.
+5. **A model is unpriced when it lacks a price for any kind of token on the
+   day it was used.** The panels read this from `daily_cost` (ADR-0013).
 
 ## Consequences
 
@@ -46,4 +46,4 @@ is whatever Grafana's database role can reach.
   password. Pointing it at any other database means adding the
   `GRAFANA_DB_PASSWORD` secret first.
 - Bills have no per-key breakdown, so the overview shows tokens by key and no
-  spend by key. #44 adds estimated spend per key.
+  spend by key. The Cost dashboard shows an estimate per key.

@@ -42,8 +42,8 @@ make migrate
 ```
 
 This applies the Alembic migrations to the database named in `.env`, then
-loads the model prices that probes use to track their spend and sets the password
-Grafana's database role logs in with. The default
+loads the model prices and the monthly budgets in `budgets.yaml`, and sets the
+password Grafana's database role logs in with. The default
 `DATABASE_URL` points at the compose Postgres on port 55432.
 
 ## Step 4: Collect the data

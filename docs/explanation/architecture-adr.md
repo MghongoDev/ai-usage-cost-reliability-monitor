@@ -121,6 +121,17 @@ Panels query the database with SQL, as a role that can read every table except
 `raw_payload` and write none. The migration creates the role, and a separate
 command sets its password from the environment.
 
+## ADR 0013: Cost is priced by day and reconciled in database views
+
+- Source: `docs/adr/0013-cost-is-priced-by-day-and-reconciled-in-views.md`
+
+Two database views price each day's usage at that day's prices and set every
+scope's estimate beside its bill. The simulator bills the usage it serves, at
+its own rates, so a wrong price shows up as an error. Budgets come from
+`budgets.yaml`, and a rule projects billed spend to the end of the month. The
+known gap is Anthropic's one-hour cache writes, which put its estimate about 1%
+under the bill.
+
 ## Index
 
 | ADR | Decision |
@@ -137,6 +148,7 @@ command sets its password from the environment.
 | 0010 | How the simulator applies scenarios |
 | 0011 | The cycle runs on one clock |
 | 0012 | Grafana reads Postgres as a read-only role |
+| 0013 | Cost is priced by day and reconciled in database views |
 
 ## Related
 
