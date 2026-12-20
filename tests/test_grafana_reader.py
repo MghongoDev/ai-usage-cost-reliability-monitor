@@ -68,6 +68,21 @@ def test_the_reader_can_read_a_table_a_later_migration_adds(db) -> None:
         conn.rollback()
 
 
+@pytest.fixture()
+def keep_password(db):
+    """Put the role's password back. Every database in the cluster shares the role,
+    so a test that left its own would lock out a running Grafana."""
+    with db.connect() as conn:
+        stored = conn.execute(
+            text("SELECT rolpassword FROM pg_authid WHERE rolname = :role"), {"role": ROLE}
+        ).scalar_one()
+    yield
+    # ALTER ROLE takes no parameters. A stored hash has no quotes in it.
+    value = f"'{stored}'" if stored else "NULL"
+    with db.begin() as conn:
+        conn.exec_driver_sql(f"ALTER ROLE {ROLE} PASSWORD {value}")
+
+
 def log_in(password: str) -> str:
     url = make_url(settings.database_url).set(username=ROLE, password=password)
     engine = create_engine(url)
@@ -78,7 +93,9 @@ def log_in(password: str) -> str:
         engine.dispose()
 
 
-def test_set_grafana_password_lets_the_reader_log_in(db, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_set_grafana_password_lets_the_reader_log_in(
+    db, keep_password, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(cli, "_engine", None)
     # A quote and a percent sign would break a password pasted into the SQL.
     password = "it's 100% secret"
@@ -93,7 +110,9 @@ def test_set_grafana_password_lets_the_reader_log_in(db, monkeypatch: pytest.Mon
         log_in("wrong")
 
 
-def test_a_local_database_gets_the_local_password(db, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_local_database_gets_the_local_password(
+    db, keep_password, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(cli, "_engine", None)
     monkeypatch.setattr(cli.config.settings, "grafana_db_password", "")
 
