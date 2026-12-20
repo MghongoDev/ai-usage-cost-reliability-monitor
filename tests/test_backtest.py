@@ -10,11 +10,15 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from monitor.backtest import (
     Alert,
     IncidentResult,
     Report,
+    Run,
     detect,
+    failed_collects_unexplained,
     false_alerts,
     load_plan,
     render,
@@ -58,7 +62,7 @@ def test_a_runaway_loop_is_caught_by_the_anomaly_rule() -> None:
         plan=PLAN,
     )
 
-    result = detect(RUNAWAY, run.alerts, clean=[], follow=timedelta(0))
+    result = detect(RUNAWAY, run.alerts, clean=[], lead=PLAN.lead, follow=timedelta(0))
 
     assert result.caught_by == "usage.anomaly"
     assert result.delay is not None
@@ -136,7 +140,9 @@ def test_an_alert_the_clean_run_also_raises_is_not_a_detection() -> None:
     anomaly = alert(during + timedelta(minutes=15), "usage.anomaly", "anthropic", "apikey_01")
     elsewhere = alert(during, "usage.anomaly", "anthropic", "apikey_02")
 
-    result = detect(RUNAWAY, [naming, elsewhere, anomaly], clean=[naming], follow=PLAN.follow)
+    result = detect(
+        RUNAWAY, [naming, elsewhere, anomaly], clean=[naming], lead=PLAN.lead, follow=PLAN.follow
+    )
 
     assert result.caught_by == "usage.anomaly"
     assert result.delay == timedelta(hours=1, minutes=15)
@@ -154,7 +160,7 @@ def test_a_miss_names_the_rule_that_would_catch_it() -> None:
 
     assert "| runaway_loop |" in table
     assert "known miss: a per-key spend rule" in table
-    assert f"tuned on seed {PLAN.tuning_seed}" in table.lower()
+    assert f"tuning seed {PLAN.tuning_seed}" in table.lower()
 
 
 def test_a_miss_nobody_explained_is_shown_and_fails_the_backtest() -> None:
@@ -189,3 +195,44 @@ def test_a_run_leaves_the_processs_loggers_working() -> None:
     )
 
     assert not logger.disabled
+
+
+def test_a_clean_alert_long_before_the_incident_does_not_hide_it() -> None:
+    weeks_later = RUNAWAY.start + timedelta(days=19)
+    clean = [alert(weeks_later, "usage.anomaly", "anthropic", "apikey_01")]
+    caught = alert(RUNAWAY.start + timedelta(hours=1), "usage.anomaly", "anthropic", "apikey_01")
+
+    result = detect(RUNAWAY, [caught], clean=clean, lead=PLAN.lead, follow=PLAN.follow)
+
+    assert result.caught_by == "usage.anomaly"
+
+
+def test_the_tuning_and_report_seeds_must_differ(tmp_path: Path) -> None:
+    text = (ROOT / "backtest.yaml").read_text().replace("report_seed: 7", "report_seed: 42")
+    (tmp_path / "backtest.yaml").write_text(text)
+
+    with pytest.raises(ValueError, match="seed"):
+        load_plan(tmp_path / "backtest.yaml")
+
+
+def test_an_expected_alert_that_fires_again_is_a_false_alert() -> None:
+    start = datetime(2026, 10, 1, tzinfo=UTC)
+    first = alert(start, "governance.key_naming", "openai", "key_01")
+    again = alert(start + timedelta(days=3), "governance.key_naming", "openai", "key_01")
+
+    assert false_alerts([first, again], PLAN) == [again]
+
+
+def test_a_collect_that_fails_outside_a_collector_outage_is_an_error() -> None:
+    clean = Run(alerts=[], probe_outcomes={}, failed_collects=1)
+    outage = scenario(
+        "collector_outage",
+        datetime(2026, 10, 9, tzinfo=UTC),
+        1,
+        {"type": "collector_outage", "provider": "openai"},
+    )
+
+    assert failed_collects_unexplained([[], [outage], [RUNAWAY]], [clean, clean, clean]) == [
+        "clean data",
+        "runaway_loop",
+    ]

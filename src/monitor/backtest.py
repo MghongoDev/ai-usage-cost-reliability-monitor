@@ -52,7 +52,7 @@ from monitor.probes.runner import ProbeRunner
 from monitor.rules.config import parse_duration
 from monitor.rules.notify import Notice
 from monitor.simulator.app import create_app
-from monitor.simulator.scenarios import Scenario, load_scenarios
+from monitor.simulator.scenarios import CollectorOutage, Scenario, load_scenarios
 
 ROOT = Path(__file__).resolve().parents[2]
 # The same steps, in the same order, as `make cycle` and the scheduled workflow.
@@ -85,6 +85,8 @@ def _utc(value: Any) -> datetime:
 
 def load_plan(path: str | Path) -> Plan:
     raw = yaml.safe_load(Path(path).read_text())
+    if int(raw["tuning_seed"]) == int(raw["report_seed"]):
+        raise ValueError("the report seed must differ from the tuning seed")
     expected = frozenset(
         (entry["rule"], provider, key)
         for entry in raw["expected_on_clean_data"]
@@ -318,13 +320,23 @@ class IncidentResult:
 
 
 def detect(
-    scenario: Scenario, alerts: list[Alert], clean: list[Alert], follow: timedelta
+    scenario: Scenario,
+    alerts: list[Alert],
+    clean: list[Alert],
+    *,
+    lead: timedelta,
+    follow: timedelta,
 ) -> IncidentResult:
-    """The first alert that names the incident and that clean data does not raise."""
+    """The first alert that names the incident and that clean data does not raise.
+
+    A clean alert is noise only if it fired while the incident's run was
+    running. One that fired weeks away cannot explain this one.
+    """
     effect = scenario.effect
     key = getattr(effect, "key", None)
     until = scenario.start + scenario.duration + follow
-    noise = {a.fingerprint for a in clean}
+    since = scenario.start - lead
+    noise = {a.fingerprint for a in clean if since <= a.at <= until}
     hits = [
         a
         for a in sorted(alerts, key=lambda a: (a.at, a.rule_id))
@@ -342,9 +354,28 @@ def detect(
 
 
 def false_alerts(alerts: list[Alert], plan: Plan) -> list[Alert]:
-    """Fire notices on clean data that the plan does not expect."""
+    """Fire notices on clean data that the plan does not expect.
+
+    An expected alert may fire once. If it resolves and fires again, the
+    second notice is false: nothing in clean data changed.
+    """
+    seen: set[tuple[str, str, str]] = set()
+    false = []
+    for a in sorted(alerts, key=lambda a: (a.at, a.rule_id)):
+        entry = (a.rule_id, a.provider or "", a.api_key_id or "")
+        if entry in plan.expected and entry not in seen:
+            seen.add(entry)
+        else:
+            false.append(a)
+    return false
+
+
+def failed_collects_unexplained(scenario_lists: list[list[Scenario]], runs: list[Run]) -> list[str]:
+    """Runs where collect failed with no collector outage to explain it."""
     return [
-        a for a in alerts if (a.rule_id, a.provider or "", a.api_key_id or "") not in plan.expected
+        ", ".join(s.name for s in scenarios) or "clean data"
+        for scenarios, run in zip(scenario_lists, runs, strict=True)
+        if run.failed_collects and not any(isinstance(s.effect, CollectorOutage) for s in scenarios)
     ]
 
 
@@ -380,7 +411,7 @@ def unexplained(report: Report, plan: Plan) -> list[str]:
 def render(report: Report, plan: Plan) -> str:
     """The table for docs/alert-eval.md."""
     lines = [
-        f"Seed {report.seed}. Thresholds tuned on seed {plan.tuning_seed}.",
+        f"Seed {report.seed}. Tuning seed {plan.tuning_seed}.",
         "",
         "| Incident | Window (UTC) | Alerted | Delay | Caught by | Also fired |",
         "| --- | --- | --- | --- | --- | --- |",
@@ -433,8 +464,11 @@ def backtest(
     ]
     with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
         clean, *incidents = pool.map(_job, jobs)
+    unexpected = failed_collects_unexplained([job[2] for job in jobs], [clean, *incidents])
+    if unexpected:
+        raise RuntimeError("collect failed with no collector outage in: " + ", ".join(unexpected))
     results = [
-        detect(s, run.alerts, clean.alerts, plan.follow)
+        detect(s, run.alerts, clean.alerts, lead=plan.lead, follow=plan.follow)
         for s, run in zip(scenarios, incidents, strict=True)
     ]
     return Report(seed, results, clean.alerts, false_alerts(clean.alerts, plan))
